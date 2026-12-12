@@ -30,8 +30,7 @@ jobs:
       - name: Stage dependency-free web client
         run: |
           mkdir _site
-          cp index.html styles.css app.js config.js .nojekyll _site/
-          cp -R vendor _site/vendor
+          cp index.html styles.css app.js config.js dkmd.wasm .nojekyll _site/
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

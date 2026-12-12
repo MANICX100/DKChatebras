@@ -14,7 +14,7 @@
 [![Windows](https://img.shields.io/badge/Windows-Zig%20%7C%20Win32%20DIB-0078D6?style=flat-square&logo=windows&logoColor=white)](windows/README.md)
 [![Scoop](https://img.shields.io/badge/Scoop-dkchatebras-0078D6?style=flat-square&logo=windows&logoColor=white)](bucket/dkchatebras.json)
 [![Android](https://img.shields.io/badge/Android-Java%20%2B%20Zig%20JNI%20%7C%20API%2023--37-3DDC84?style=flat-square&logo=android&logoColor=black)](android/README.md)
-[![Web](https://img.shields.io/badge/Web-Vanilla%20JS%20%2F%20HTML%20%2F%20CSS-F7DF1E?style=flat-square&logo=javascript&logoColor=black)](https://manicx100.github.io/DKChatebras/)
+[![Web](https://img.shields.io/badge/Web-Zig%20Wasm%20%2B%20Vanilla%20JS-F7DF1E?style=flat-square&logo=webassembly&logoColor=black)](https://manicx100.github.io/DKChatebras/)
 [![Linux License](https://img.shields.io/badge/Linux%20license-GPL--3.0--or--later-blue?style=flat-square&logo=gnu&logoColor=white)](linux/COPYING)
 
 [![Linux Binary](https://img.shields.io/badge/Linux%20binary-188%20KiB-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
@@ -23,6 +23,8 @@
 [![Linux Direct Libs](https://img.shields.io/badge/Linux%20direct%20libs-6-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
 [![Android APK](https://img.shields.io/badge/Android%20APK-227%20KiB%20release%20%2F%20298%20KiB%20debug-2ea44f?style=flat-square)](android/README.md#benchmarks-vs-previous-javalight-build-v1v5)
 [![Android Zig JNI](https://img.shields.io/badge/Android%20Zig%20JNI-115.8%20MB%2Fs-2ea44f?style=flat-square)](android/README.md#benchmarks-vs-previous-javalight-build-v1v5)
+[![Web Payload](https://img.shields.io/badge/Web%20payload-32.3%20KiB%20gzip-2ea44f?style=flat-square)](#web)
+[![Web Zig Wasm](https://img.shields.io/badge/Web%20Zig%20Wasm-59.4%20MB%2Fs-2ea44f?style=flat-square)](#web)
 [![No Electron or WebView](https://img.shields.io/badge/Electron%20%2F%20WebView-none-ff5b38?style=flat-square)](#dkchatebras)
 [![Cerebras API](https://img.shields.io/badge/API-Cerebras%20SSE-7c3aed?style=flat-square)](https://cerebras.ai/)
 [![Models](https://img.shields.io/badge/Models-gpt--oss--120b%20%7C%20gemma--4--31b-555555?style=flat-square)](#dkchatebras)
@@ -69,27 +71,35 @@ Cerebras uses **prepaid pay-as-you-go credits** (similar to topping up a gift ca
 - **Linux:** Click the key icon in the top bar (or press `Ctrl+K`), paste your key, and click **Save Key** (or set the `CEREBRAS_API_KEY` environment variable).
 - **Windows:** Click **API Key** in the top bar (or press `Ctrl+K`), paste your key, and click **Save Key** (encrypted with Windows DPAPI, or set the `CEREBRAS_API_KEY` environment variable).
 - **Android:** Tap **API Key** in the top bar (or the status footer in the sidebar), paste your key, and tap **Save Key** (encrypted in Android Keystore).
-- **Web:** Paste your key directly into the top-bar API key field.
+- **Web:** Click **API Key** in the top bar (or press `Ctrl+K`), paste your key, and click **Save Key** (saved in browser `localStorage`).
 
 ## Web
 
-The root `index.html`, `app.js`, and `styles.css` implement the web edition.
+The root `index.html`, `styles.css`, `app.js`, and **native Zig WebAssembly engine** (`dkmd.wasm`) implement the web edition with **full UI and feature parity with Windows v5, Linux v6, and Android v7** — and **zero third-party JS dependencies** (`marked` and `DOMPurify` removed).
 
 ```sh
 python -m http.server 8080
 ```
 
-Open `http://localhost:8080` and paste your Cerebras API key directly into the top-bar field. It saves automatically in browser `localStorage`; clearing the field removes it. Conversation summaries and messages use separate IndexedDB stores. A source key in `config.js` remains an optional migration fallback.
+Open `http://localhost:8080`, click **API Key** (or press `Ctrl+K`), and save your Cerebras API key. It stores locally in browser `localStorage`, and conversation summaries + messages use separate IndexedDB stores (100% compatible with previous versions). A source key in `config.js` remains an optional migration fallback.
 
 Anyone with access to the browser profile or developer tools can read a web-stored key. Use the web edition only on a trusted local profile.
 
-### Web performance
+### Web performance & benchmarks vs previous JS (`marked` + `DOMPurify`) build
 
-- No framework runtime, font download, or image request
-- Token paints batched to animation frames
-- Markdown parser and sanitizer loaded only after first use
-- Markdown parsed once after streaming
-- Off-screen message rendering skipped with `content-visibility`
+| Metric | Old JS (`marked` + `DOMPurify`) | New Native Zig Wasm (`v8`) | Improvement |
+| --- | ---: | ---: | ---: |
+| Markdown + LaTeX + table parse (2,000 iters, 873B doc) | 106.21 µs/iter (7.8 MB/s, excl. DOMPurify) | **14.01 µs/iter (59.4 MB/s)** | **7.6× faster** (and >10× incl. sanitize) |
+| Markdown/sanitize payload | 72.2 KiB JS (`marked` + `DOMPurify`) | **43.5 KiB raw / 15.5 KiB gzip** (`dkmd.wasm`) | **40% smaller**, zero third-party JS |
+| Total web payload | 115.9 KiB raw | **106.8 KiB raw / 32.3 KiB gzip** | Smaller even with full desktop UI parity |
+| XSS / DOM safety | `innerHTML` + `DOMPurify` | **Direct `createElement` + `textContent`** | Zero `innerHTML`, zero XSS surface |
+| Steady-state Wasm RAM | — | **512 KiB** (zero growth across 2,000 parses) | Deterministic arena reset |
+
+To rebuild `dkmd.wasm` from `web/native/src/*.zig` (requires Zig 0.16+):
+
+```sh
+./web/native/build-wasm.sh
+```
 
 ## Android
 

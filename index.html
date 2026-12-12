@@ -5,79 +5,92 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0f">
-  <meta name="description" content="DKChatebras — a fast, local Cerebras chat client.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.cerebras.ai; img-src 'self' data:; style-src 'self'; script-src 'self';">
+  <meta name="description" content="DKChatebras — a fast, native-speed local Cerebras chat client powered by Zig WebAssembly.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.cerebras.ai; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval';">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='7' fill='%230c1015' stroke='%231e2630' stroke-width='1.5'/%3E%3Cg stroke='%23ff5b38' stroke-width='3.6' stroke-linecap='round'%3E%3Cpath d='M10.8 11.8 8.8 20.2M18.2 7.8 13.8 24.2M23.4 10.4 20.8 21.6'/%3E%3C/g%3E%3C/svg%3E">
   <title>DKChatebras</title>
   <link rel="stylesheet" href="styles.css">
   <script src="config.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
-  <div class="app-shell">
+  <div class="app-shell" id="app-shell">
     <aside class="sidebar" id="sidebar" aria-label="Chat history">
       <div class="brand-row">
-        <a class="brand" href="#" aria-label="DKChatebras home">
-          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span>DKChatebras</span>
+        <a class="brand" href="#" id="brand-home" aria-label="DKChatebras">
+          <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7.6 8.2 5.8 15.8M13.6 4.8 10.4 19.2M18.0 7.2 16.0 16.8"/>
+          </svg>
+          <span>DKCHATEBRAS</span>
         </a>
-        <button class="icon-button mobile-only" id="close-sidebar" type="button" aria-label="Close history">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-        </button>
       </div>
 
       <button class="new-chat-button" id="new-chat" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        New conversation
-        <kbd>⌘ K</kbd>
+        <svg class="accent-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>New Chat</span>
+        <kbd>Ctrl+N</kbd>
       </button>
 
-      <div class="history-heading">
-        <span>Recent</span>
-        <span id="history-count">0</span>
-      </div>
-      <nav class="history-list" id="history-list" aria-label="Recent conversations"></nav>
+      <div class="history-heading">CONVERSATIONS</div>
+      <nav class="history-list" id="history-list" aria-label="Conversations"></nav>
 
-      <div class="sidebar-footer">
-        <span class="status-dot" aria-hidden="true"></span>
-        <div><strong>Local first</strong><small>History stays in this browser</small></div>
-      </div>
+      <button class="sidebar-footer" id="sidebar-footer" type="button" aria-label="Manage Cerebras API key">
+        <span class="status-dot" id="footer-dot" aria-hidden="true"></span>
+        <span class="footer-meta">
+          <strong id="footer-status">API Key Needed</strong>
+          <small id="footer-model">gpt-oss-120b</small>
+        </span>
+      </button>
     </aside>
 
     <div class="sidebar-scrim" id="sidebar-scrim" hidden></div>
 
     <main class="main-panel">
       <header class="topbar">
-        <button class="icon-button mobile-only" id="open-sidebar" type="button" aria-label="Open history">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <button class="icon-button" id="toggle-sidebar" type="button" aria-label="Toggle sidebar (Ctrl+B)" title="Toggle sidebar (Ctrl+B)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2.5"/>
+            <path d="M9 4v16"/>
+          </svg>
         </button>
-        <div class="model-control">
-          <label for="model">Model</label>
-          <select id="model" aria-label="Cerebras model">
-            <option value="gpt-oss-120b">GPT OSS 120B</option>
-            <option value="gemma-4-31b">Gemma 4 31B</option>
-          </select>
-        </div>
-        <div class="api-key-control">
-          <input id="api-key" type="password" autocomplete="off" spellcheck="false" aria-label="Cerebras API key" placeholder="Paste Cerebras API key">
-          <div class="api-state" id="api-state" role="status">
-            <span></span><span>Paste key</span>
+
+        <div class="chat-title" id="chat-title">DKChatebras</div>
+
+        <div class="topbar-actions">
+          <div class="model-wrap">
+            <button class="pill-button model-pill" id="model-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+              <span id="model-label">gpt-oss-120b</span>
+              <svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="model-menu" id="model-menu" role="listbox" aria-label="Choose model" hidden></div>
           </div>
+
+          <button class="pill-button key-pill" id="key-btn" type="button" aria-label="API Key (Ctrl+K)" title="API Key (Ctrl+K)">
+            <span class="status-dot" id="key-dot" aria-hidden="true"></span>
+            <span class="key-pill-text">API Key</span>
+          </button>
+
+          <button class="icon-button danger-button" id="delete-current" type="button" aria-label="Delete current chat" title="Delete current chat" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6.5h16M9 4h6M6.5 7l1 13h9l1-13M10.5 10.5v6M13.5 10.5v6"/>
+            </svg>
+          </button>
         </div>
       </header>
 
       <section class="chat-stage" id="chat-stage" aria-label="Conversation">
         <div class="empty-state" id="empty-state">
-          <div class="hero-orbit" aria-hidden="true">
-            <div class="orbit-ring"></div>
-            <div class="hero-mark"><i></i><i></i><i></i></div>
+          <div class="hero-badge" aria-hidden="true">
+            <svg class="brand-icon hero-brand" viewBox="0 0 24 24">
+              <path d="M7.6 8.2 5.8 15.8M13.6 4.8 10.4 19.2M18.0 7.2 16.0 16.8"/>
+            </svg>
           </div>
-          <p class="eyebrow">DKChatebras</p>
-          <h1>What will you<br><em>create today?</em></h1>
-          <p class="hero-copy">A focused interface for the world’s fastest AI inference. No accounts, no telemetry, no distractions.</p>
+          <h1>DKChatebras</h1>
+          <p class="hero-copy">Native-speed Web Cerebras client &middot; Direct HTTPS streaming</p>
           <div class="suggestion-grid" id="suggestions">
-            <button type="button" data-prompt="Explain a complex topic to me in simple terms">Explain a concept <span>→</span></button>
-            <button type="button" data-prompt="Help me brainstorm creative ideas for a new project">Brainstorm ideas <span>→</span></button>
-            <button type="button" data-prompt="Review this code and suggest improvements:\n\n">Review some code <span>→</span></button>
+            <button type="button" data-prompt="Compare quicksort vs mergesort in a concise Markdown table">Compare quicksort vs mergesort in a concise Markdown table</button>
+            <button type="button" data-prompt="Explain how C LTO and inlining speed up native binaries">Explain how C LTO and inlining speed up native binaries</button>
+            <button type="button" data-prompt="Derive the monthly break-even formula cleanly with math">Derive the monthly break-even formula cleanly with math</button>
           </div>
         </div>
         <div class="messages" id="messages" aria-live="polite"></div>
@@ -85,21 +98,45 @@
 
       <footer class="composer-wrap">
         <form class="composer" id="composer">
-          <textarea id="prompt" rows="1" placeholder="Message DKChatebras…" aria-label="Message DKChatebras" autocomplete="off"></textarea>
-          <div class="composer-bottom">
-            <span class="composer-hint"><kbd>Enter</kbd> send · <kbd>Shift Enter</kbd> new line</span>
-            <button class="send-button" id="send" type="submit" aria-label="Send message">
-              <svg class="send-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 5v14"/></svg>
-              <svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>
-            </button>
-          </div>
+          <textarea id="prompt" rows="1" placeholder="Message DKChatebras... (Enter to send, Shift+Enter for newline)" aria-label="Message DKChatebras" autocomplete="off"></textarea>
+          <button class="send-button" id="send" type="submit" aria-label="Send message" disabled>
+            <svg class="send-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
+            <svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>
+          </button>
         </form>
-        <p class="disclaimer">Responses can be inaccurate. Verify important information.</p>
       </footer>
     </main>
   </div>
 
+  <!-- Custom Dark API Key Modal (parity with Windows/Linux/Android) -->
+  <div class="modal-scrim" id="key-modal" role="dialog" aria-modal="true" aria-labelledby="key-modal-title" hidden>
+    <form class="modal-card" id="key-form">
+      <div class="modal-header">
+        <svg class="accent-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="8.2" cy="12" r="4.2"/>
+          <path d="M12.4 12H21M17.2 12v3.6M20.4 12v3"/>
+        </svg>
+        <h2 id="key-modal-title">Connect to Cerebras</h2>
+      </div>
+      <p class="modal-desc">Stored locally in this browser&rsquo;s <code>localStorage</code>.<br>Sent directly to <code>api.cerebras.ai</code> and nowhere else.</p>
+      <div class="modal-input-wrap">
+        <input id="key-input" type="password" autocomplete="off" spellcheck="false" aria-label="Cerebras API key" placeholder="csk-...">
+        <button class="icon-button peek-btn" id="key-peek" type="button" aria-label="Toggle API key visibility">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2.5 12S6.5 6 12 6s9.5 6 9.5 6-4 6-9.5 6S2.5 12 2.5 12Z"/>
+            <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-danger" id="key-remove" type="button" hidden>Remove</button>
+        <span class="modal-spacer"></span>
+        <button class="btn-secondary" id="key-cancel" type="button">Cancel</button>
+        <button class="btn-primary" id="key-save" type="submit">Save Key</button>
+      </div>
+    </form>
+  </div>
 
-  <div class="toast" id="toast" role="alert" aria-live="assertive"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
