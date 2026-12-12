@@ -178,7 +178,6 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        configureSystemBars();
 
         store = new ConversationStore(this);
         secureApiKey = new SecureApiKey(this);
@@ -190,6 +189,7 @@ public final class MainActivity extends Activity {
         sidebarOpen = !sidebarCollapsed;
 
         buildInterface();
+        configureSystemBars();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -203,15 +203,17 @@ public final class MainActivity extends Activity {
     private void configureSystemBars() {
         getWindow().setStatusBarColor(COL_BG);
         getWindow().setNavigationBarColor(COL_BG);
+        View decor = getWindow().getDecorView();
+        if (decor == null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            WindowInsetsController ctrl = getWindow().getInsetsController();
+            WindowInsetsController ctrl = decor.getWindowInsetsController();
             if (ctrl != null) {
                 ctrl.setSystemBarsAppearance(0,
                         WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
                         WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
             }
         } else {
-            getWindow().getDecorView().setSystemUiVisibility(0);
+            decor.setSystemUiVisibility(0);
         }
     }
 
@@ -270,9 +272,9 @@ public final class MainActivity extends Activity {
         });
 
         FrameLayout chatCenterWrap = new FrameLayout(this);
-        messageList = new LinearLayout(this);
+        messageList = new MaxWidthLinearLayout(this, dp(MAX_CHAT_COL_DP));
         messageList.setOrientation(LinearLayout.VERTICAL);
-        messageList.setPadding(dp(12), dp(14), dp(12), dp(12));
+        messageList.setPadding(dp(12), dp(12), dp(12), dp(12));
         FrameLayout.LayoutParams listLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL);
         chatCenterWrap.addView(messageList, listLp);
@@ -605,7 +607,7 @@ public final class MainActivity extends Activity {
         wrap.setBackgroundColor(COL_BG);
         wrap.setPadding(dp(12), dp(6), dp(12), dp(12));
 
-        composerBox = new LinearLayout(this);
+        composerBox = new MaxWidthLinearLayout(this, dp(MAX_CHAT_COL_DP));
         composerBox.setOrientation(LinearLayout.HORIZONTAL);
         composerBox.setGravity(Gravity.BOTTOM);
         composerBox.setPadding(dp(14), dp(8), dp(8), dp(8));
@@ -658,9 +660,8 @@ public final class MainActivity extends Activity {
         sbLp.setMarginStart(dp(6));
         composerBox.addView(sendBtn, sbLp);
 
-        int maxW = Math.min(dp(MAX_CHAT_COL_DP), getResources().getDisplayMetrics().widthPixels - dp(24));
         FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(
-                sidebarCollapsed ? ViewGroup.LayoutParams.MATCH_PARENT : maxW,
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER_HORIZONTAL);
         wrap.addView(composerBox, boxLp);
@@ -1222,44 +1223,48 @@ public final class MainActivity extends Activity {
     }
 
     private View buildEmptyState() {
+        int heightDp = Math.round(getResources().getDisplayMetrics().heightPixels / density());
+        boolean compactH = heightDp < 480;
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(12), dp(52), dp(12), dp(24));
+        box.setPadding(dp(8), dp(compactH ? 12 : 48), dp(8), dp(16));
 
         // 68dp dark circle + border + 30dp coral brand icon
+        int badgeDp = compactH ? 52 : 68;
         FrameLayout badge = new FrameLayout(this);
-        badge.setBackground(roundRect(COL_CARD, 34, COL_BORDER, 1));
-        IconView logo = new IconView(this, IconView.Icon.BRAND, COL_ACCENT, dp(30));
+        badge.setBackground(roundRect(COL_CARD, badgeDp / 2, COL_BORDER, 1));
+        IconView logo = new IconView(this, IconView.Icon.BRAND, COL_ACCENT, dp(compactH ? 24 : 30));
         badge.addView(logo, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
-        box.addView(badge, new LinearLayout.LayoutParams(dp(68), dp(68)));
+        box.addView(badge, new LinearLayout.LayoutParams(dp(badgeDp), dp(badgeDp)));
 
         TextView title = new TextView(this);
         title.setText("DKChatebras");
         title.setTextColor(COL_TEXT);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, compactH ? 22f : 28f);
         title.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
         LinearLayout.LayoutParams tLp = wrap();
-        tLp.topMargin = dp(20);
+        tLp.topMargin = dp(compactH ? 10 : 20);
         box.addView(title, tLp);
 
         TextView sub = new TextView(this);
         sub.setText("Native Android Cerebras client \u00B7 Direct HTTPS streaming");
         sub.setTextColor(COL_TEXT_SUB);
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         sub.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams sLp = wrap();
-        sLp.topMargin = dp(6);
-        sLp.bottomMargin = dp(28);
+        sLp.topMargin = dp(4);
+        sLp.bottomMargin = dp(compactH ? 14 : 28);
         box.addView(sub, sLp);
 
         // 3 Starter prompt cards (3-column on wide screens, stacked on narrow phones)
         int availDp = Math.round(getResources().getDisplayMetrics().widthPixels / density())
                 - (sidebarOpen && !sidebarCollapsed ? SIDEBAR_WIDTH_DP : 0) - 48;
-        boolean stacked = availDp < 540;
+        boolean stacked = availDp < 480;
 
-        LinearLayout cards = new LinearLayout(this);
+        LinearLayout cards = new MaxWidthLinearLayout(this, dp(stacked ? 380 : 640));
         cards.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         cards.setGravity(Gravity.CENTER_HORIZONTAL);
 
@@ -1268,9 +1273,9 @@ public final class MainActivity extends Activity {
             TextView card = new TextView(this);
             card.setText(prompt);
             card.setTextColor(COL_TEXT_SUB);
-            card.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            card.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             card.setLineSpacing(dp(2), 1.0f);
-            card.setPadding(dp(14), dp(12), dp(14), dp(12));
+            card.setPadding(dp(12), dp(10), dp(12), dp(10));
             card.setBackground(roundRect(COL_CARD, 10, COL_BORDER, 1));
             card.setClickable(true);
             card.setFocusable(true);
@@ -1279,21 +1284,18 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams cLp;
             if (stacked) {
                 cLp = new LinearLayout.LayoutParams(
-                        Math.min(dp(380), ViewGroup.LayoutParams.MATCH_PARENT),
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-                cLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 if (i > 0) cLp.topMargin = dp(10);
             } else {
-                cLp = new LinearLayout.LayoutParams(0, dp(82), 1f);
+                cLp = new LinearLayout.LayoutParams(0, dp(compactH ? 68 : 80), 1f);
                 if (i > 0) cLp.setMarginStart(dp(10));
             }
             cards.addView(card, cLp);
         }
 
         LinearLayout.LayoutParams cardsLp = new LinearLayout.LayoutParams(
-                stacked ? Math.min(dp(380), getResources().getDisplayMetrics().widthPixels - dp(48)) : Math.min(dp(640), ViewGroup.LayoutParams.MATCH_PARENT),
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        if (!stacked) cardsLp.width = Math.min(dp(640), dp(Math.max(540, availDp)));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardsLp.gravity = Gravity.CENTER_HORIZONTAL;
         box.addView(cards, cardsLp);
         return box;
     }
@@ -1392,14 +1394,9 @@ public final class MainActivity extends Activity {
         if (isUser) cardLp.setMarginStart(dp(userIndentDp));
         outer.addView(card, cardLp);
 
-        int maxColPx = dp(MAX_CHAT_COL_DP);
-        int availPx = getResources().getDisplayMetrics().widthPixels - dp(24)
-                - (sidebarOpen && !sidebarCollapsed ? dp(SIDEBAR_WIDTH_DP) : 0);
-        int colPx = Math.min(maxColPx, Math.max(dp(240), availPx));
         LinearLayout.LayoutParams outerLp = new LinearLayout.LayoutParams(
-                sidebarCollapsed ? ViewGroup.LayoutParams.MATCH_PARENT : colPx,
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        outerLp.gravity = Gravity.CENTER_HORIZONTAL;
         outerLp.bottomMargin = dp(12);
         outer.setLayoutParams(outerLp);
         return outer;
@@ -1616,6 +1613,9 @@ public final class MainActivity extends Activity {
             sidebarOpen = !narrow;
             attachSidebarForCurrentMode();
         }
+        if (messages != null && messages.isEmpty()) {
+            renderMessages();
+        }
     }
 
     private void handleBack() {
@@ -1646,5 +1646,22 @@ public final class MainActivity extends Activity {
         if (client != null) client.stop();
         executor.shutdown();
         super.onDestroy();
+    }
+
+    private static final class MaxWidthLinearLayout extends LinearLayout {
+        private final int maxWidthPx;
+
+        MaxWidthLinearLayout(Context ctx, int maxWidthPx) {
+            super(ctx);
+            this.maxWidthPx = maxWidthPx;
+        }
+
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int w = MeasureSpec.getSize(widthMeasureSpec);
+            if (maxWidthPx > 0 && w > maxWidthPx) {
+                widthMeasureSpec = MeasureSpec.makeMeasureSpec(maxWidthPx, MeasureSpec.getMode(widthMeasureSpec));
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
     }
 }
