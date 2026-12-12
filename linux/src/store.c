@@ -552,11 +552,7 @@ static void *writer_main(void *arg) {
 
 void dk_store_init(void) {
     pthread_mutex_lock(&g_q_mtx);
-    if (!g_writer_started) {
-        g_writer_stop = false;
-        if (pthread_create(&g_writer_thread, NULL, writer_main, NULL) == 0)
-            g_writer_started = true;
-    }
+    g_writer_stop = false;
     pthread_mutex_unlock(&g_q_mtx);
 }
 
@@ -579,6 +575,10 @@ void dk_store_save_chat_async(const DkChat *chat) {
     if (!copy) return;
 
     pthread_mutex_lock(&g_q_mtx);
+    if (!g_writer_started && !g_writer_stop) {
+        if (pthread_create(&g_writer_thread, NULL, writer_main, NULL) == 0)
+            g_writer_started = true;
+    }
     if (!g_writer_started) {
         pthread_mutex_unlock(&g_q_mtx);
         char err[128];

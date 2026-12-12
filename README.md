@@ -13,15 +13,16 @@
 [![Linux](https://img.shields.io/badge/Linux-C17%20%7C%20X11%20%2B%20FreeType2-FCC624?style=flat-square&logo=linux&logoColor=black)](linux/README.md)
 [![Windows](https://img.shields.io/badge/Windows-Zig%20%7C%20Win32%20DIB-0078D6?style=flat-square&logo=windows&logoColor=white)](windows/README.md)
 [![Scoop](https://img.shields.io/badge/Scoop-dkchatebras-0078D6?style=flat-square&logo=windows&logoColor=white)](bucket/dkchatebras.json)
-[![Android](https://img.shields.io/badge/Android-Java%20%7C%20API%2023--37-3DDC84?style=flat-square&logo=android&logoColor=black)](android/README.md)
+[![Android](https://img.shields.io/badge/Android-Java%20%2B%20Zig%20JNI%20%7C%20API%2023--37-3DDC84?style=flat-square&logo=android&logoColor=black)](android/README.md)
 [![Web](https://img.shields.io/badge/Web-Vanilla%20JS%20%2F%20HTML%20%2F%20CSS-F7DF1E?style=flat-square&logo=javascript&logoColor=black)](https://manicx100.github.io/DKChatebras/)
 [![Linux License](https://img.shields.io/badge/Linux%20license-GPL--3.0--or--later-blue?style=flat-square&logo=gnu&logoColor=white)](linux/COPYING)
 
-[![Linux Binary](https://img.shields.io/badge/Linux%20binary-176%20KiB-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-gtk4libadwaita-build-v3)
-[![Linux Startup](https://img.shields.io/badge/Linux%20startup-35.6%20ms-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-gtk4libadwaita-build-v3)
-[![Linux Idle Memory](https://img.shields.io/badge/Linux%20idle%20PSS-4.6%20MiB-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-gtk4libadwaita-build-v3)
-[![Linux Direct Libs](https://img.shields.io/badge/Linux%20direct%20libs-6-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-gtk4libadwaita-build-v3)
-[![Markdown Parse](https://img.shields.io/badge/Markdown%20parse-160%20MB%2Fs-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-gtk4libadwaita-build-v3)
+[![Linux Binary](https://img.shields.io/badge/Linux%20binary-188%20KiB-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
+[![Linux Startup](https://img.shields.io/badge/Linux%20startup-42.6%20ms-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
+[![Linux Parse+Layout](https://img.shields.io/badge/Linux%20parse%2Blayout-97.5%20MB%2Fs-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
+[![Linux Direct Libs](https://img.shields.io/badge/Linux%20direct%20libs-6-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
+[![Android APK](https://img.shields.io/badge/Android%20APK-227%20KiB%20release%20%2F%20298%20KiB%20debug-2ea44f?style=flat-square)](android/README.md#benchmarks-vs-previous-javalight-build-v1v5)
+[![Android Zig JNI](https://img.shields.io/badge/Android%20Zig%20JNI-115.8%20MB%2Fs-2ea44f?style=flat-square)](android/README.md#benchmarks-vs-previous-javalight-build-v1v5)
 [![No Electron or WebView](https://img.shields.io/badge/Electron%20%2F%20WebView-none-ff5b38?style=flat-square)](#dkchatebras)
 [![Cerebras API](https://img.shields.io/badge/API-Cerebras%20SSE-7c3aed?style=flat-square)](https://cerebras.ai/)
 [![Models](https://img.shields.io/badge/Models-gpt--oss--120b%20%7C%20gemma--4--31b-555555?style=flat-square)](#dkchatebras)
@@ -67,7 +68,7 @@ Cerebras uses **prepaid pay-as-you-go credits** (similar to topping up a gift ca
 ### 4. Paste your key into DKChatebras
 - **Linux:** Click the key icon in the top bar (or press `Ctrl+K`), paste your key, and click **Save Key** (or set the `CEREBRAS_API_KEY` environment variable).
 - **Windows:** Click **API Key** in the top bar (or press `Ctrl+K`), paste your key, and click **Save Key** (encrypted with Windows DPAPI, or set the `CEREBRAS_API_KEY` environment variable).
-- **Android:** Tap **Key** in the top bar (or **Manage API key** in the drawer), paste your key, and save (encrypted in Android Keystore).
+- **Android:** Tap **API Key** in the top bar (or the status footer in the sidebar), paste your key, and tap **Save Key** (encrypted in Android Keystore).
 - **Web:** Paste your key directly into the top-bar API key field.
 
 ## Web
@@ -92,21 +93,24 @@ Anyone with access to the browser profile or developer tools can read a web-stor
 
 ## Android
 
-`android/` contains a fully native Java/Android Views application. It targets Android 17/API 37 and uses an expressive Material 3-inspired interface without Compose, AndroidX, a WebView, or runtime dependencies.
+`android/` contains a fast, minimal native Android Views + **native Zig JNI** (`libdkmd.so`) application targeting Android 17 / API 37 with **full UI and feature parity with Windows v5 and Linux v6** — and no WebView, Compose, AndroidX, Kotlin stdlib, or third-party runtime dependencies.
 
-- Minimum: Android 6.0/API 23, the earliest practical target for native Android Keystore AES-GCM protection
-- API key: device-bound Android Keystore encryption
-- Streaming feedback: subtle system-controlled haptic ticks, throttled to 80ms
+- Footprint: **~227 KiB** R8-shrunk release APK / **~298 KiB** debug APK (including zero-dependency, 16 KB-aligned Zig `libdkmd.so` for `arm64-v8a`, `armeabi-v7a`, `x86_64`, and `x86`)
+- Minimum: Android 6.0 / API 23 (earliest practical baseline for native Android Keystore AES-GCM key generation)
+- Appearance: identical dark palette, 12 custom vector icons, responsive docked sidebar (`>= 740dp`) / overlay drawer (`< 740dp`), empty-state starter cards, custom dark model dropdown & API key modal with eye peek toggle, per-message copy button, fenced code containers with language headers, LaTeX math symbols, and bordered GFM tables
+- Native Zig Markdown JNI: parses rich Markdown + LaTeX + GFM tables at **115.8 MB/s** (`7.19 µs/iter`) with zero libc dependencies
+- Streaming feedback: 60 fps batched streaming updates with blinking coral cursor and subtle system-controlled haptic ticks throttled to 80 ms
 - History: private metadata index plus separate atomic JSON chat files
 - Debug APK: `android/app/build/outputs/apk/debug/app-debug.apk`
 
-Build from `android/`:
+Build and install from `android/`:
 
 ```sh
 ./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-See [`android/README.md`](android/README.md) for installation and architecture details.
+See [`android/README.md`](android/README.md) for installation, native Zig JNI build instructions, benchmarks, and architecture details.
 
 ## Windows
 
@@ -149,10 +153,10 @@ Windows 7 requires current TLS 1.2 and root-certificate servicing to reach the C
 
 `linux/` contains a minimal, performance-first native C17 Linux client using direct X11 (MIT-SHM), FreeType2, Fontconfig, and lazy-loaded system OpenSSL — with no Electron, WebView, GTK, Qt, or GLib runtime.
 
-- Footprint: **~176 KiB** stripped standalone executable (6 direct shared libraries, ~35 ms startup, ~4.6 MiB PSS idle)
-- Appearance: responsive dark interface with collapsible/overlay sidebar, bordered GFM tables, LaTeX math symbol normalization, and fenced code containers
+- Footprint: **~188 KiB** stripped standalone executable (6 direct shared libraries, ~42.6 ms startup, 1 idle thread, 97.5 MB/s parse+layout)
+- Appearance: responsive dark interface with HiDPI (`Xft.dpi`/`DK_DPI`) scaling, collapsible/overlay sidebar, programmatic `_NET_WM_ICON` brand icon, composer vertical scrolling, focus-aware caret/border pausing, bordered GFM tables, LaTeX math symbol normalization, and fenced code containers
 - API key: `CEREBRAS_API_KEY` env var, Secret Service (`secret-tool`), or `0600` local config fallback
-- History: metadata index plus separate per-conversation JSON files written asynchronously (100% compatible with previous Linux versions)
+- History: metadata index plus separate per-conversation JSON files written asynchronously on a lazy background writer thread (100% compatible with previous Linux versions)
 
 ### Quick install (x86_64)
 
@@ -161,13 +165,13 @@ Privileged commands below use [`doas`](https://wiki.archlinux.org/title/Doas) ([
 Install directly into `/usr/local/bin/dkchatebras` with `doas`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v4/DKChatebras-v4-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v6/DKChatebras-v6-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 Or with `sudo`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v4/DKChatebras-v4-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v6/DKChatebras-v6-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 ### Build from source
@@ -177,13 +181,14 @@ From `linux/`:
 ```sh
 make release
 make test
+make bench
 ./build/dkchatebras
 ```
 
 Build standalone release binary and portable `.tar.gz` bundle:
 
 ```sh
-./packaging/build-release.sh v4
+./packaging/build-release.sh v6
 ```
 
 See [`linux/README.md`](linux/README.md) for build dependencies, keyboard shortcuts, installation, and benchmarks against the previous GTK4 edition.

@@ -27,11 +27,12 @@ typedef enum {
 } DkSpanFlag;
 
 typedef struct {
-    uint32_t start;    /* byte offset in doc->text */
-    uint32_t end;      /* byte offset in doc->text */
-    uint32_t flags;    /* DkSpanFlag bit(s) */
-    uint32_t url_off;  /* byte offset in doc->urls (when DK_SPAN_LINK) */
+    uint32_t start;          /* byte offset in doc->text */
+    uint32_t end;            /* byte offset in doc->text */
+    uint32_t flags;          /* DkSpanFlag bit(s) */
+    uint32_t url_off;        /* byte offset in doc->urls (when DK_SPAN_LINK) */
     uint32_t url_len;
+    uint32_t prefix_max_end; /* max(end) across spans[0..i] after sorting by start */
 } DkMdSpan;
 
 typedef enum {

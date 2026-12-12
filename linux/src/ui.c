@@ -51,10 +51,10 @@
 #define COL_SCROLL_THUMB   DK_RGB(48, 58, 70)
 #define COL_SCROLL_HOVER   DK_RGB(72, 86, 102)
 
-#define SIDEBAR_WIDTH      268
-#define TOPBAR_HEIGHT      54
-#define COLLAPSE_BREAKPT   740
-#define MAX_CHAT_COL_W     820
+#define SIDEBAR_WIDTH_DIP      268
+#define TOPBAR_HEIGHT_DIP      54
+#define COLLAPSE_BREAKPT_DIP   740
+#define MAX_CHAT_COL_W_DIP     820
 
 static const char *const MODELS[] = {
     "gpt-oss-120b",
@@ -284,6 +284,7 @@ typedef struct {
     XIC xic;
     DkGfx *gfx;
     int win_w, win_h;
+    uint32_t dpi;
 
     Atom atom_wm_delete;
     Atom atom_clipboard;
@@ -293,6 +294,7 @@ typedef struct {
     Atom atom_clip_prop;
     Atom atom_net_wm_name;
     Atom atom_net_wm_pid;
+    Atom atom_net_wm_icon;
 
     Cursor cur_default;
     Cursor cur_ibeam;
@@ -359,6 +361,7 @@ typedef struct {
     int hovered_hist_del_idx;
     bool dirty;
     bool running;
+    bool window_focused;
     uint64_t last_blink_toggle;
     bool caret_visible;
 
@@ -384,6 +387,71 @@ typedef struct {
     DkRect r_modal_clear;
     DkRect r_modal_cancel;
 } App;
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static int s(const App *app, int dip) {
+    return (dip * (int)app->dpi + 48) / 96;
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static float sf(const App *app, float dip) {
+    return dip * ((float)app->dpi * (1.0f / 96.0f));
+}
+
+static uint32_t detect_x11_dpi(Display *dpy, Window root) {
+    const char *env_dpi = getenv("DK_DPI");
+    if (env_dpi && *env_dpi) {
+        int v = atoi(env_dpi);
+        if (v >= 72 && v <= 384) return (uint32_t)v;
+    }
+
+    Atom res_mgr = XInternAtom(dpy, "RESOURCE_MANAGER", True);
+    if (res_mgr != None) {
+        Atom actual_type;
+        int actual_fmt;
+        unsigned long nitems, bytes_after;
+        unsigned char *data = NULL;
+        if (XGetWindowProperty(dpy, root, res_mgr, 0, 65536, False, XA_STRING,
+                               &actual_type, &actual_fmt, &nitems, &bytes_after, &data) == Success && data) {
+            const char *p = (const char *)data;
+            const char *end = p + nitems;
+            while (p < end) {
+                const char *nl = memchr(p, '\n', (size_t)(end - p));
+                size_t line_len = nl ? (size_t)(nl - p) : (size_t)(end - p);
+                if (line_len >= 8 && strncmp(p, "Xft.dpi:", 8) == 0) {
+                    const char *val = p + 8;
+                    while (val < p + line_len && (*val == ' ' || *val == '\t')) val++;
+                    double d = strtod(val, NULL);
+                    if (d >= 72.0 && d <= 384.0) {
+                        XFree(data);
+                        return (uint32_t)(d + 0.5);
+                    }
+                }
+                if (!nl) break;
+                p = nl + 1;
+            }
+            XFree(data);
+        }
+    }
+    return 96;
+}
+
+static void set_window_brand_icon(Display *dpy, Window win, Atom atom_icon) {
+    const int sz = 32;
+    uint32_t buf[32 * 32];
+    unsigned long prop[2 + 32 * 32];
+    dk_gfx_render_brand_icon(buf, sz);
+    prop[0] = (unsigned long)sz;
+    prop[1] = (unsigned long)sz;
+    for (int i = 0; i < sz * sz; i++)
+        prop[2 + i] = (unsigned long)buf[i];
+    XChangeProperty(dpy, win, atom_icon, XA_CARDINAL, 32, PropModeReplace,
+                    (const unsigned char *)prop, 2 + sz * sz);
+}
 
 static void show_toast(App *app, const char *msg) {
     if (!msg || !*msg) return;
@@ -492,7 +560,7 @@ static void load_chat_into_ui(App *app, DkChat *chat) {
 }
 
 static void update_sidebar_collapse(App *app) {
-    bool narrow = app->win_w < COLLAPSE_BREAKPT;
+    bool narrow = app->win_w < s(app, COLLAPSE_BREAKPT_DIP);
     if (narrow != app->sidebar_collapsed) {
         app->sidebar_collapsed = narrow;
         app->sidebar_open = !narrow;
@@ -732,16 +800,21 @@ static void action_clear_key(App *app) {
 
 /* ---- Layout Computation ---- */
 static void compute_composer_geometry(App *app, int main_x, int main_w) {
-    int col_w = main_w - 48;
-    if (col_w > MAX_CHAT_COL_W) col_w = MAX_CHAT_COL_W;
-    if (col_w < 240) col_w = main_w - 16;
+    int col_w = main_w - s(app, 48);
+    int max_col = s(app, MAX_CHAT_COL_W_DIP);
+    if (col_w > max_col) col_w = max_col;
+    if (col_w < s(app, 240)) {
+        col_w = main_w - s(app, 16);
+        if (col_w < s(app, 120)) col_w = s(app, 120);
+    }
     int col_x = main_x + (main_w - col_w) / 2;
 
     /* Count lines in composer to auto-grow smoothly up to 5 lines */
-    int text_w = col_w - 72;
-    if (text_w < 80) text_w = 80;
-    DkFontMetrics fm = dk_gfx_font_metrics(app->gfx, DK_FONT_REGULAR, 15);
-    int lh = fm.line_height + 4;
+    int text_w = col_w - s(app, 72);
+    if (text_w < s(app, 80)) text_w = s(app, 80);
+    int font15 = s(app, 15);
+    DkFontMetrics fm = dk_gfx_font_metrics(app->gfx, DK_FONT_REGULAR, font15);
+    int lh = fm.line_height + s(app, 4);
     int lines = 1;
     if (app->composer.text.len > 0) {
         const char *p = app->composer.text.data;
@@ -756,7 +829,7 @@ static void compute_composer_geometry(App *app, int main_x, int main_w) {
             }
             uint32_t cp = 0;
             p += dk_utf8_decode(p, end, &cp);
-            int cw = dk_gfx_char_advance(app->gfx, DK_FONT_REGULAR, 15, cp);
+            int cw = dk_gfx_char_advance(app->gfx, DK_FONT_REGULAR, font15, cp);
             if (cur_w > 0 && cur_w + cw > text_w) {
                 lines++;
                 cur_w = cw;
@@ -766,55 +839,65 @@ static void compute_composer_geometry(App *app, int main_x, int main_w) {
         }
     }
     if (lines > 5) lines = 5;
-    int box_h = lines * lh + 24;
-    if (box_h < 54) box_h = 54;
+    int box_h = lines * lh + s(app, 24);
+    if (box_h < s(app, 54)) box_h = s(app, 54);
     app->composer_h = box_h;
 
-    app->r_composer_box = (DkRect){ col_x, app->win_h - box_h - 14, col_w, box_h };
-    app->r_send_btn = (DkRect){ col_x + col_w - 44, app->r_composer_box.y + box_h - 44, 36, 36 };
-    app->r_composer_text = (DkRect){ col_x + 16, app->r_composer_box.y + 12, col_w - 68, box_h - 24 };
+    app->r_composer_box = (DkRect){ col_x, app->win_h - box_h - s(app, 14), col_w, box_h };
+    app->r_send_btn = (DkRect){ col_x + col_w - s(app, 44), app->r_composer_box.y + box_h - s(app, 44), s(app, 36), s(app, 36) };
+    app->r_composer_text = (DkRect){ col_x + s(app, 16), app->r_composer_box.y + s(app, 12), col_w - s(app, 68), box_h - s(app, 24) };
 }
 
 static void relayout_messages(App *app) {
-    int sb_w = (!app->sidebar_collapsed && app->sidebar_open) ? SIDEBAR_WIDTH : 0;
+    int sb_w = (!app->sidebar_collapsed && app->sidebar_open) ? s(app, SIDEBAR_WIDTH_DIP) : 0;
     int main_x = sb_w;
     int main_w = app->win_w - sb_w;
+    if (main_w < 1) main_w = 1;
     compute_composer_geometry(app, main_x, main_w);
 
+    int topbar_h = s(app, TOPBAR_HEIGHT_DIP);
     app->r_chat_viewport = (DkRect){
-        main_x, TOPBAR_HEIGHT,
-        main_w, app->r_composer_box.y - TOPBAR_HEIGHT - 8
+        main_x, topbar_h,
+        main_w, app->r_composer_box.y - topbar_h - s(app, 8)
     };
-    if (app->r_chat_viewport.h < 40) app->r_chat_viewport.h = 40;
+    if (app->r_chat_viewport.h < s(app, 40)) app->r_chat_viewport.h = s(app, 40);
 
-    int col_w = main_w - 48;
-    if (col_w > MAX_CHAT_COL_W) col_w = MAX_CHAT_COL_W;
-    if (col_w < 240) col_w = main_w - 16;
+    int col_w = main_w - s(app, 48);
+    int max_col = s(app, MAX_CHAT_COL_W_DIP);
+    if (col_w > max_col) col_w = max_col;
+    if (col_w < s(app, 240)) {
+        col_w = main_w - s(app, 16);
+        if (col_w < s(app, 120)) col_w = s(app, 120);
+    }
     int col_x = main_x + (main_w - col_w) / 2;
 
-    int y = 20;
+    int indent_user = col_w > s(app, 440) ? s(app, 64) : s(app, 20);
+    int pad16 = s(app, 16);
+    int hdr34 = s(app, 34);
+    int pad14 = s(app, 14);
+    int y = s(app, 20);
     for (size_t i = 0; i < app->msg_count; i++) {
         UiMsg *m = &app->msgs[i];
-        int card_x = m->is_user ? (col_x + (col_w > 440 ? 64 : 20)) : col_x;
-        int card_w = m->is_user ? (col_w - (col_w > 440 ? 64 : 20)) : col_w;
-        int inner_w = card_w - 32;
-        if (inner_w < 80) inner_w = 80;
+        int card_x = m->is_user ? (col_x + indent_user) : col_x;
+        int card_w = m->is_user ? (col_w - indent_user) : col_w;
+        int inner_w = card_w - pad16 * 2;
+        if (inner_w < s(app, 80)) inner_w = s(app, 80);
 
-        if (m->layout.cached_width != inner_w) {
+        if (m->layout.cached_width != inner_w || m->layout.cached_dpi != app->dpi) {
             const char *pt = m->stream_display.data ? m->stream_display.data : "";
-            dk_layout_build(&m->layout, app->gfx, m->doc, pt, m->stream_display.len, inner_w);
+            dk_layout_build(&m->layout, app->gfx, m->doc, pt, m->stream_display.len, inner_w, app->dpi);
         }
 
         m->card_y = y;
-        m->content_x = card_x + 16;
-        m->content_y = y + 34;
+        m->content_x = card_x + pad16;
+        m->content_y = y + hdr34;
         m->content_w = inner_w;
-        m->card_h = 34 + m->layout.total_height + 14;
-        m->copy_btn = (DkRect){ card_x + card_w - 38, y + 8, 28, 24 };
-        y += m->card_h + 14;
+        m->card_h = hdr34 + m->layout.total_height + pad14;
+        m->copy_btn = (DkRect){ card_x + card_w - s(app, 38), y + s(app, 8), s(app, 28), s(app, 24) };
+        y += m->card_h + pad14;
     }
 
-    app->chat_content_h = y + 12;
+    app->chat_content_h = y + s(app, 12);
     int max_scroll = app->chat_content_h - app->r_chat_viewport.h;
     if (max_scroll < 0) max_scroll = 0;
     if (app->auto_scroll)
@@ -828,106 +911,114 @@ static void relayout_messages(App *app) {
 /* ---- Rendering ---- */
 static void paint_topbar(App *app, int main_x, int main_w) {
     DkGfx *g = app->gfx;
-    dk_gfx_fill_rect(g, main_x, 0, main_w, TOPBAR_HEIGHT, COL_TOPBAR);
-    dk_gfx_fill_rect(g, main_x, TOPBAR_HEIGHT - 1, main_w, 1, COL_BORDER_SOFT);
+    int tbh = s(app, TOPBAR_HEIGHT_DIP);
+    dk_gfx_fill_rect(g, main_x, 0, main_w, tbh, COL_TOPBAR);
+    dk_gfx_fill_rect(g, main_x, tbh - 1, main_w, 1, COL_BORDER_SOFT);
 
     /* Sidebar toggle */
-    app->r_sidebar_toggle = (DkRect){ main_x + 14, 11, 32, 32 };
+    app->r_sidebar_toggle = (DkRect){ main_x + s(app, 14), s(app, 11), s(app, 32), s(app, 32) };
     bool hov_sb = pt_in_rect(app->mouse_x, app->mouse_y, app->r_sidebar_toggle);
     if (hov_sb)
-        dk_gfx_fill_rrect(g, app->r_sidebar_toggle.x, app->r_sidebar_toggle.y, 32, 32, 7.0f, COL_CARD_HOVER);
-    dk_gfx_draw_icon(g, DK_ICON_SIDEBAR, app->r_sidebar_toggle.x + 7, app->r_sidebar_toggle.y + 7, 18,
-                     hov_sb ? COL_TEXT : COL_TEXT_SUB);
+        dk_gfx_fill_rrect(g, app->r_sidebar_toggle.x, app->r_sidebar_toggle.y,
+                          app->r_sidebar_toggle.w, app->r_sidebar_toggle.h, sf(app, 7.0f), COL_CARD_HOVER);
+    dk_gfx_draw_icon(g, DK_ICON_SIDEBAR, app->r_sidebar_toggle.x + s(app, 7), app->r_sidebar_toggle.y + s(app, 7),
+                     s(app, 18), hov_sb ? COL_TEXT : COL_TEXT_SUB);
 
     /* Right-side controls: [Model v] [Key] [Delete] */
-    int rx = main_x + main_w - 14;
+    int rx = main_x + main_w - s(app, 14);
 
     /* Delete button */
-    rx -= 34;
-    app->r_del_btn = (DkRect){ rx, 11, 32, 32 };
+    rx -= s(app, 34);
+    app->r_del_btn = (DkRect){ rx, s(app, 11), s(app, 32), s(app, 32) };
     bool can_del = (app->current_chat != NULL && !app->generating);
     bool hov_del = can_del && pt_in_rect(app->mouse_x, app->mouse_y, app->r_del_btn);
     if (hov_del)
-        dk_gfx_fill_rrect(g, app->r_del_btn.x, app->r_del_btn.y, 32, 32, 7.0f, COL_DANGER_SOFT);
-    dk_gfx_draw_icon(g, DK_ICON_TRASH, app->r_del_btn.x + 7, app->r_del_btn.y + 7, 18,
+        dk_gfx_fill_rrect(g, app->r_del_btn.x, app->r_del_btn.y, app->r_del_btn.w, app->r_del_btn.h,
+                          sf(app, 7.0f), COL_DANGER_SOFT);
+    dk_gfx_draw_icon(g, DK_ICON_TRASH, app->r_del_btn.x + s(app, 7), app->r_del_btn.y + s(app, 7), s(app, 18),
                      !can_del ? DK_RGB(56, 64, 74) : (hov_del ? COL_DANGER : COL_TEXT_SUB));
 
     /* API Key button */
-    rx -= 8 + 78;
-    app->r_key_btn = (DkRect){ rx, 11, 78, 32 };
+    int key_w = s(app, 78);
+    rx -= s(app, 8) + key_w;
+    app->r_key_btn = (DkRect){ rx, s(app, 11), key_w, s(app, 32) };
     bool hov_key = pt_in_rect(app->mouse_x, app->mouse_y, app->r_key_btn);
-    dk_gfx_fill_rrect(g, app->r_key_btn.x, app->r_key_btn.y, app->r_key_btn.w, 32, 7.0f,
+    dk_gfx_fill_rrect(g, app->r_key_btn.x, app->r_key_btn.y, app->r_key_btn.w, app->r_key_btn.h, sf(app, 7.0f),
                       hov_key ? COL_CARD_HOVER : COL_CARD);
-    dk_gfx_stroke_rrect(g, app->r_key_btn.x, app->r_key_btn.y, app->r_key_btn.w, 32, 7.0f, COL_BORDER);
-    dk_gfx_fill_circle(g, (float)(app->r_key_btn.x + 13), (float)(app->r_key_btn.y + 16), 3.5f,
+    dk_gfx_stroke_rrect(g, app->r_key_btn.x, app->r_key_btn.y, app->r_key_btn.w, app->r_key_btn.h, sf(app, 7.0f), COL_BORDER);
+    dk_gfx_fill_circle(g, (float)(app->r_key_btn.x + s(app, 13)), (float)(app->r_key_btn.y + s(app, 16)), sf(app, 3.5f),
                        app->has_api_key ? COL_SUCCESS : COL_ACCENT);
-    dk_gfx_draw_text(g, app->r_key_btn.x + 23, app->r_key_btn.y + 21, DK_FONT_REGULAR, 13,
+    dk_gfx_draw_text(g, app->r_key_btn.x + s(app, 23), app->r_key_btn.y + s(app, 21), DK_FONT_REGULAR, s(app, 13),
                      COL_TEXT, "API Key", 7);
 
     /* Model dropdown pill */
     const char *mname = MODELS[app->model_idx];
-    int mw = dk_gfx_text_width(g, DK_FONT_MONO, 12, mname, strlen(mname)) + 34;
-    if (mw < 126) mw = 126;
-    rx -= 8 + mw;
-    app->r_model_btn = (DkRect){ rx, 11, mw, 32 };
+    int mw = dk_gfx_text_width(g, DK_FONT_MONO, s(app, 12), mname, strlen(mname)) + s(app, 34);
+    if (mw < s(app, 126)) mw = s(app, 126);
+    rx -= s(app, 8) + mw;
+    app->r_model_btn = (DkRect){ rx, s(app, 11), mw, s(app, 32) };
     bool hov_mod = !app->generating && pt_in_rect(app->mouse_x, app->mouse_y, app->r_model_btn);
-    dk_gfx_fill_rrect(g, app->r_model_btn.x, app->r_model_btn.y, mw, 32, 7.0f,
+    dk_gfx_fill_rrect(g, app->r_model_btn.x, app->r_model_btn.y, mw, s(app, 32), sf(app, 7.0f),
                       (hov_mod || app->model_menu_open) ? COL_CARD_HOVER : COL_CARD);
-    dk_gfx_stroke_rrect(g, app->r_model_btn.x, app->r_model_btn.y, mw, 32, 7.0f,
+    dk_gfx_stroke_rrect(g, app->r_model_btn.x, app->r_model_btn.y, mw, s(app, 32), sf(app, 7.0f),
                         app->model_menu_open ? COL_ACCENT : COL_BORDER);
-    dk_gfx_draw_text(g, app->r_model_btn.x + 11, app->r_model_btn.y + 20, DK_FONT_MONO, 12,
+    dk_gfx_draw_text(g, app->r_model_btn.x + s(app, 11), app->r_model_btn.y + s(app, 20), DK_FONT_MONO, s(app, 12),
                      app->generating ? COL_TEXT_DIM : COL_TEXT, mname, strlen(mname));
-    dk_gfx_draw_icon(g, DK_ICON_CHEVRON_DOWN, app->r_model_btn.x + mw - 22, app->r_model_btn.y + 10, 13,
-                     COL_TEXT_SUB);
+    dk_gfx_draw_icon(g, DK_ICON_CHEVRON_DOWN, app->r_model_btn.x + mw - s(app, 22), app->r_model_btn.y + s(app, 10),
+                     s(app, 13), COL_TEXT_SUB);
 
     /* Chat title */
-    int tx = app->r_sidebar_toggle.x + 42;
-    int tw = rx - tx - 14;
-    if (tw > 40) {
+    int tx = app->r_sidebar_toggle.x + s(app, 42);
+    int tw = rx - tx - s(app, 14);
+    if (tw > s(app, 40)) {
         const char *title = app->current_chat ? app->current_chat->title : "DKChatebras";
-        dk_gfx_draw_text_ellipsize(g, tx, 33, tw, DK_FONT_BOLD, 15, COL_TEXT, title, strlen(title));
+        dk_gfx_draw_text_ellipsize(g, tx, s(app, 33), tw, DK_FONT_BOLD, s(app, 15), COL_TEXT, title, strlen(title));
     }
 }
 
 static void paint_sidebar(App *app) {
     if (!app->sidebar_open) return;
     DkGfx *g = app->gfx;
+    int sb_w = s(app, SIDEBAR_WIDTH_DIP);
 
     if (app->sidebar_collapsed) {
-        dk_gfx_fill_rect(g, SIDEBAR_WIDTH, 0, app->win_w - SIDEBAR_WIDTH, app->win_h, COL_SCRIM);
+        dk_gfx_fill_rect(g, sb_w, 0, app->win_w - sb_w, app->win_h, COL_SCRIM);
     }
 
-    dk_gfx_fill_rect(g, 0, 0, SIDEBAR_WIDTH, app->win_h, COL_SIDEBAR);
-    dk_gfx_fill_rect(g, SIDEBAR_WIDTH - 1, 0, 1, app->win_h, COL_BORDER_SOFT);
+    dk_gfx_fill_rect(g, 0, 0, sb_w, app->win_h, COL_SIDEBAR);
+    dk_gfx_fill_rect(g, sb_w - 1, 0, 1, app->win_h, COL_BORDER_SOFT);
 
     /* Brand header */
-    dk_gfx_draw_icon(g, DK_ICON_BRAND, 18, 16, 22, COL_ACCENT);
-    dk_gfx_draw_text(g, 46, 33, DK_FONT_BOLD, 14, COL_TEXT, "DKCHATEBRAS", 11);
+    dk_gfx_draw_icon(g, DK_ICON_BRAND, s(app, 18), s(app, 16), s(app, 22), COL_ACCENT);
+    dk_gfx_draw_text(g, s(app, 46), s(app, 33), DK_FONT_BOLD, s(app, 14), COL_TEXT, "DKCHATEBRAS", 11);
 
     /* New Chat button */
-    app->r_new_chat = (DkRect){ 14, 56, SIDEBAR_WIDTH - 28, 40 };
+    app->r_new_chat = (DkRect){ s(app, 14), s(app, 56), sb_w - s(app, 28), s(app, 40) };
     bool hov_new = pt_in_rect(app->mouse_x, app->mouse_y, app->r_new_chat);
-    dk_gfx_fill_rrect(g, app->r_new_chat.x, app->r_new_chat.y, app->r_new_chat.w, 40, 9.0f,
+    dk_gfx_fill_rrect(g, app->r_new_chat.x, app->r_new_chat.y, app->r_new_chat.w, app->r_new_chat.h, sf(app, 9.0f),
                       hov_new ? COL_CARD_HOVER : COL_CARD);
-    dk_gfx_stroke_rrect(g, app->r_new_chat.x, app->r_new_chat.y, app->r_new_chat.w, 40, 9.0f,
+    dk_gfx_stroke_rrect(g, app->r_new_chat.x, app->r_new_chat.y, app->r_new_chat.w, app->r_new_chat.h, sf(app, 9.0f),
                         hov_new ? DK_RGB(56, 68, 82) : COL_BORDER);
-    dk_gfx_draw_icon(g, DK_ICON_PLUS, app->r_new_chat.x + 12, app->r_new_chat.y + 11, 18, COL_ACCENT);
-    dk_gfx_draw_text(g, app->r_new_chat.x + 36, app->r_new_chat.y + 25, DK_FONT_BOLD, 13,
+    dk_gfx_draw_icon(g, DK_ICON_PLUS, app->r_new_chat.x + s(app, 12), app->r_new_chat.y + s(app, 11), s(app, 18), COL_ACCENT);
+    dk_gfx_draw_text(g, app->r_new_chat.x + s(app, 36), app->r_new_chat.y + s(app, 25), DK_FONT_BOLD, s(app, 13),
                      COL_TEXT, "New Chat", 8);
-    dk_gfx_draw_text(g, app->r_new_chat.x + app->r_new_chat.w - 48, app->r_new_chat.y + 24,
-                     DK_FONT_MONO, 11, COL_TEXT_DIM, "Ctrl+N", 6);
+    dk_gfx_draw_text(g, app->r_new_chat.x + app->r_new_chat.w - s(app, 48), app->r_new_chat.y + s(app, 24),
+                     DK_FONT_MONO, s(app, 11), COL_TEXT_DIM, "Ctrl+N", 6);
 
     /* History heading */
-    dk_gfx_draw_text(g, 20, 122, DK_FONT_BOLD, 10, COL_TEXT_DIM, "CONVERSATIONS", 13);
+    dk_gfx_draw_text(g, s(app, 20), s(app, 122), DK_FONT_BOLD, s(app, 10), COL_TEXT_DIM, "CONVERSATIONS", 13);
 
-    int footer_h = 54;
-    app->r_hist_viewport = (DkRect){ 0, 130, SIDEBAR_WIDTH - 1, app->win_h - 130 - footer_h };
+    int footer_h = s(app, 54);
+    int hist_top = s(app, 130);
+    int hist_h = app->win_h - hist_top - footer_h;
+    if (hist_h < 0) hist_h = 0;
+    app->r_hist_viewport = (DkRect){ 0, hist_top, sb_w - 1, hist_h };
     dk_gfx_clip_push(g, app->r_hist_viewport);
 
     app->hovered_hist_idx = -1;
     app->hovered_hist_del_idx = -1;
 
-    int item_h = 54;
+    int item_h = s(app, 54);
     int total_h = (int)app->history.count * item_h;
     int max_sc = total_h - app->r_hist_viewport.h;
     if (max_sc < 0) max_sc = 0;
@@ -935,9 +1026,8 @@ static void paint_sidebar(App *app) {
     if (app->history_scroll_y < 0) app->history_scroll_y = 0;
 
     if (app->history.count == 0) {
-        dk_gfx_draw_text(g, 20, 156, DK_FONT_REGULAR, 13, COL_TEXT_DIM, "No chats yet", 12);
+        dk_gfx_draw_text(g, s(app, 20), s(app, 156), DK_FONT_REGULAR, s(app, 13), COL_TEXT_DIM, "No chats yet", 12);
     } else {
-        /* Display newest first (reverse order of history.items) */
         for (size_t row = 0; row < app->history.count; row++) {
             size_t idx = app->history.count - 1 - row;
             const DkChatMeta *m = &app->history.items[idx];
@@ -945,23 +1035,25 @@ static void paint_sidebar(App *app) {
             if (iy + item_h < app->r_hist_viewport.y || iy > app->r_hist_viewport.y + app->r_hist_viewport.h)
                 continue;
 
-            DkRect ir = { 10, iy + 2, SIDEBAR_WIDTH - 22, item_h - 4 };
+            DkRect ir = { s(app, 10), iy + s(app, 2), sb_w - s(app, 22), item_h - s(app, 4) };
             bool active = (app->current_chat && strcmp(app->current_chat->id, m->id) == 0);
             bool hov = pt_in_rect(app->mouse_x, app->mouse_y, app->r_hist_viewport) &&
                        pt_in_rect(app->mouse_x, app->mouse_y, ir);
             if (hov) app->hovered_hist_idx = (int)idx;
 
             if (active || hov) {
-                dk_gfx_fill_rrect(g, ir.x, ir.y, ir.w, ir.h, 8.0f,
+                dk_gfx_fill_rrect(g, ir.x, ir.y, ir.w, ir.h, sf(app, 8.0f),
                                   active ? DK_RGB(22, 29, 38) : DK_RGB(17, 23, 30));
             }
             if (active) {
-                dk_gfx_fill_rrect(g, ir.x, ir.y + 10, 3, ir.h - 20, 1.5f, COL_ACCENT);
+                int bw = s(app, 3);
+                if (bw < 2) bw = 2;
+                dk_gfx_fill_rrect(g, ir.x, ir.y + s(app, 10), bw, ir.h - s(app, 20), 1.5f, COL_ACCENT);
             }
 
-            int text_max_w = ir.w - (hov ? 44 : 20);
-            dk_gfx_draw_text_ellipsize(g, ir.x + 12, ir.y + 21, text_max_w,
-                                       active ? DK_FONT_BOLD : DK_FONT_REGULAR, 13,
+            int text_max_w = ir.w - s(app, hov ? 44 : 20);
+            dk_gfx_draw_text_ellipsize(g, ir.x + s(app, 12), ir.y + s(app, 21), text_max_w,
+                                       active ? DK_FONT_BOLD : DK_FONT_REGULAR, s(app, 13),
                                        active ? COL_TEXT : COL_TEXT_SUB,
                                        m->title, strlen(m->title));
 
@@ -973,17 +1065,17 @@ static void paint_sidebar(App *app) {
             } else {
                 snprintf(sub, sizeof(sub), "%s", m->model);
             }
-            dk_gfx_draw_text_ellipsize(g, ir.x + 12, ir.y + 39, text_max_w,
-                                       DK_FONT_REGULAR, 11, COL_TEXT_DIM, sub, strlen(sub));
+            dk_gfx_draw_text_ellipsize(g, ir.x + s(app, 12), ir.y + s(app, 39), text_max_w,
+                                       DK_FONT_REGULAR, s(app, 11), COL_TEXT_DIM, sub, strlen(sub));
 
             if (hov && !app->generating) {
-                DkRect dr = { ir.x + ir.w - 30, ir.y + 12, 24, 24 };
+                DkRect dr = { ir.x + ir.w - s(app, 30), ir.y + s(app, 12), s(app, 24), s(app, 24) };
                 bool hdel = pt_in_rect(app->mouse_x, app->mouse_y, dr);
                 if (hdel) {
                     app->hovered_hist_del_idx = (int)idx;
-                    dk_gfx_fill_rrect(g, dr.x, dr.y, dr.w, dr.h, 5.0f, COL_DANGER_SOFT);
+                    dk_gfx_fill_rrect(g, dr.x, dr.y, dr.w, dr.h, sf(app, 5.0f), COL_DANGER_SOFT);
                 }
-                dk_gfx_draw_icon(g, DK_ICON_TRASH, dr.x + 4, dr.y + 4, 15,
+                dk_gfx_draw_icon(g, DK_ICON_TRASH, dr.x + s(app, 4), dr.y + s(app, 4), s(app, 15),
                                  hdel ? COL_DANGER : COL_TEXT_DIM);
             }
         }
@@ -992,11 +1084,11 @@ static void paint_sidebar(App *app) {
 
     /* Sidebar footer */
     int fy = app->win_h - footer_h;
-    dk_gfx_fill_rect(g, 14, fy, SIDEBAR_WIDTH - 28, 1, COL_BORDER_SOFT);
-    dk_gfx_fill_circle(g, 24.0f, (float)(fy + 27), 4.0f, app->has_api_key ? COL_SUCCESS : COL_ACCENT);
+    dk_gfx_fill_rect(g, s(app, 14), fy, sb_w - s(app, 28), 1, COL_BORDER_SOFT);
+    dk_gfx_fill_circle(g, (float)s(app, 24), (float)(fy + s(app, 27)), sf(app, 4.0f), app->has_api_key ? COL_SUCCESS : COL_ACCENT);
     const char *st_title = app->has_api_key ? "Cerebras Ready" : "API Key Needed";
-    dk_gfx_draw_text(g, 36, fy + 24, DK_FONT_BOLD, 12, COL_TEXT, st_title, strlen(st_title));
-    dk_gfx_draw_text(g, 36, fy + 40, DK_FONT_MONO, 10, COL_TEXT_DIM,
+    dk_gfx_draw_text(g, s(app, 36), fy + s(app, 24), DK_FONT_BOLD, s(app, 12), COL_TEXT, st_title, strlen(st_title));
+    dk_gfx_draw_text(g, s(app, 36), fy + s(app, 40), DK_FONT_MONO, s(app, 10), COL_TEXT_DIM,
                      MODELS[app->model_idx], strlen(MODELS[app->model_idx]));
 }
 
@@ -1004,48 +1096,50 @@ static void paint_empty_state(App *app) {
     DkGfx *g = app->gfx;
     DkRect vp = app->r_chat_viewport;
     int cx = vp.x + vp.w / 2;
-    int cy = vp.y + vp.h / 2 - 36;
-    if (cy < vp.y + 84) cy = vp.y + 84;
+    int cy = vp.y + vp.h / 2 - s(app, 36);
+    if (cy < vp.y + s(app, 84)) cy = vp.y + s(app, 84);
 
     /* Subtle orbit circle + brand mark */
-    dk_gfx_fill_circle(g, (float)cx, (float)(cy - 44), 34.0f, COL_CARD);
-    dk_gfx_stroke_rrect(g, cx - 34, cy - 78, 68, 68, 34.0f, COL_BORDER);
-    dk_gfx_draw_icon(g, DK_ICON_BRAND, cx - 15, cy - 59, 30, COL_ACCENT);
+    int r34 = s(app, 34);
+    dk_gfx_fill_circle(g, (float)cx, (float)(cy - s(app, 44)), (float)r34, COL_CARD);
+    dk_gfx_stroke_rrect(g, cx - r34, cy - s(app, 78), r34 * 2, r34 * 2, (float)r34, COL_BORDER);
+    dk_gfx_draw_icon(g, DK_ICON_BRAND, cx - s(app, 15), cy - s(app, 59), s(app, 30), COL_ACCENT);
 
     const char *heading = "DKChatebras";
-    int hw = dk_gfx_text_width(g, DK_FONT_BOLD, 28, heading, strlen(heading));
-    dk_gfx_draw_text(g, cx - hw / 2, cy + 26, DK_FONT_BOLD, 28, COL_TEXT, heading, strlen(heading));
+    int hw = dk_gfx_text_width(g, DK_FONT_BOLD, s(app, 28), heading, strlen(heading));
+    dk_gfx_draw_text(g, cx - hw / 2, cy + s(app, 26), DK_FONT_BOLD, s(app, 28), COL_TEXT, heading, strlen(heading));
 
     const char *sub = "Native Linux Cerebras client \xC2\xB7 Direct HTTPS streaming";
-    int sw = dk_gfx_text_width(g, DK_FONT_REGULAR, 14, sub, strlen(sub));
-    dk_gfx_draw_text(g, cx - sw / 2, cy + 52, DK_FONT_REGULAR, 14, COL_TEXT_SUB, sub, strlen(sub));
+    int sw = dk_gfx_text_width(g, DK_FONT_REGULAR, s(app, 14), sub, strlen(sub));
+    dk_gfx_draw_text(g, cx - sw / 2, cy + s(app, 52), DK_FONT_REGULAR, s(app, 14), COL_TEXT_SUB, sub, strlen(sub));
 
     /* 3 Starter prompt cards */
-    int avail_w = vp.w - 48;
-    if (avail_w > 640) avail_w = 640;
-    int card_w = (avail_w - 20) / 3;
-    bool stacked = (card_w < 165);
-    int start_y = cy + 80;
+    int avail_w = vp.w - s(app, 48);
+    if (avail_w > s(app, 640)) avail_w = s(app, 640);
+    int card_w = (avail_w - s(app, 20)) / 3;
+    bool stacked = (card_w < s(app, 165));
+    int start_y = cy + s(app, 80);
+    int font12 = s(app, 12);
 
     for (int i = 0; i < 3; i++) {
         DkRect r;
         if (stacked) {
-            int w = avail_w > 340 ? 340 : avail_w;
-            r = (DkRect){ cx - w / 2, start_y + i * 52, w, 44 };
+            int w = avail_w > s(app, 340) ? s(app, 340) : avail_w;
+            r = (DkRect){ cx - w / 2, start_y + i * s(app, 52), w, s(app, 44) };
         } else {
-            int total = card_w * 3 + 20;
-            r = (DkRect){ cx - total / 2 + i * (card_w + 10), start_y, card_w, 78 };
+            int total = card_w * 3 + s(app, 20);
+            r = (DkRect){ cx - total / 2 + i * (card_w + s(app, 10)), start_y, card_w, s(app, 78) };
         }
         app->r_starter[i] = r;
         bool hov = pt_in_rect(app->mouse_x, app->mouse_y, r);
-        dk_gfx_fill_rrect(g, r.x, r.y, r.w, r.h, 10.0f, hov ? COL_CARD_HOVER : COL_CARD);
-        dk_gfx_stroke_rrect(g, r.x, r.y, r.w, r.h, 10.0f, hov ? DK_RGB(62, 74, 88) : COL_BORDER);
+        dk_gfx_fill_rrect(g, r.x, r.y, r.w, r.h, sf(app, 10.0f), hov ? COL_CARD_HOVER : COL_CARD);
+        dk_gfx_stroke_rrect(g, r.x, r.y, r.w, r.h, sf(app, 10.0f), hov ? DK_RGB(62, 74, 88) : COL_BORDER);
 
-        /* Wrap starter text nicely across up to 3 lines */
         const char *p = STARTER_PROMPTS[i];
         const char *end = p + strlen(p);
-        int ty = r.y + (stacked ? 26 : 24);
+        int ty = r.y + s(app, stacked ? 26 : 24);
         int max_lines = stacked ? 1 : 3;
+        int max_tw = r.w - s(app, 24);
         for (int ln = 0; ln < max_lines && p < end; ln++) {
             const char *ls = p;
             const char *last_sp = NULL;
@@ -1053,8 +1147,8 @@ static void paint_empty_state(App *app) {
             while (p < end) {
                 uint32_t cp = 0;
                 size_t adv = dk_utf8_decode(p, end, &cp);
-                int cw = dk_gfx_char_advance(g, DK_FONT_REGULAR, 12, cp);
-                if (w > 0 && w + cw > r.w - 24) {
+                int cw = dk_gfx_char_advance(g, DK_FONT_REGULAR, font12, cp);
+                if (w > 0 && w + cw > max_tw) {
                     if (last_sp && ln + 1 < max_lines) p = last_sp;
                     break;
                 }
@@ -1063,13 +1157,13 @@ static void paint_empty_state(App *app) {
                 if (cp == ' ') last_sp = p;
             }
             if (ln + 1 == max_lines && p < end)
-                dk_gfx_draw_text_ellipsize(g, r.x + 12, ty, r.w - 24, DK_FONT_REGULAR, 12,
+                dk_gfx_draw_text_ellipsize(g, r.x + s(app, 12), ty, max_tw, DK_FONT_REGULAR, font12,
                                            hov ? COL_TEXT : COL_TEXT_SUB, ls, (size_t)(end - ls));
             else
-                dk_gfx_draw_text(g, r.x + 12, ty, DK_FONT_REGULAR, 12,
+                dk_gfx_draw_text(g, r.x + s(app, 12), ty, DK_FONT_REGULAR, font12,
                                  hov ? COL_TEXT : COL_TEXT_SUB, ls, (size_t)(p - ls));
             while (p < end && *p == ' ') p++;
-            ty += 18;
+            ty += s(app, 18);
         }
     }
 }
@@ -1089,34 +1183,37 @@ static void paint_messages(App *app) {
     uint64_t tnow = now_ms();
     int vp_y0 = vp.y;
     int vp_y1 = vp.y + vp.h;
+    int pad16 = s(app, 16);
+    int hdr34 = s(app, 34);
+    float rad13 = sf(app, 13.0f);
 
     for (size_t i = 0; i < app->msg_count; i++) {
         UiMsg *m = &app->msgs[i];
         int card_y = vp.y + m->card_y - app->chat_scroll_y;
         if (card_y + m->card_h < vp_y0 || card_y > vp_y1)
-            continue; /* viewport culling! */
+            continue;
 
-        int card_x = m->content_x - 16;
-        int card_w = m->content_w + 32;
+        int card_x = m->content_x - pad16;
+        int card_w = m->content_w + pad16 * 2;
 
-        dk_gfx_fill_rrect(g, card_x, card_y, card_w, m->card_h, 13.0f,
+        dk_gfx_fill_rrect(g, card_x, card_y, card_w, m->card_h, rad13,
                           m->is_user ? COL_USER_CARD : COL_CARD);
-        dk_gfx_stroke_rrect(g, card_x, card_y, card_w, m->card_h, 13.0f,
+        dk_gfx_stroke_rrect(g, card_x, card_y, card_w, m->card_h, rad13,
                             m->is_user ? COL_USER_BORDER : COL_BORDER_SOFT);
 
         /* Role label */
         const char *role = m->is_user ? "YOU" : "DKCHATEBRAS";
-        dk_gfx_draw_text(g, card_x + 16, card_y + 21, DK_FONT_BOLD, 10,
+        dk_gfx_draw_text(g, card_x + pad16, card_y + s(app, 21), DK_FONT_BOLD, s(app, 10),
                          m->is_user ? COL_TEXT_SUB : COL_ACCENT, role, strlen(role));
 
         /* Copy button */
-        DkRect cb = { m->copy_btn.x, card_y + 7, 28, 24 };
+        DkRect cb = { m->copy_btn.x, card_y + s(app, 7), s(app, 28), s(app, 24) };
         bool hov_cp = pt_in_rect(app->mouse_x, app->mouse_y, vp) &&
                       pt_in_rect(app->mouse_x, app->mouse_y, cb);
         bool copied = (tnow < m->copied_until_ms);
         if (hov_cp || copied)
-            dk_gfx_fill_rrect(g, cb.x, cb.y, cb.w, cb.h, 5.0f, COL_CARD_HOVER);
-        dk_gfx_draw_icon(g, copied ? DK_ICON_CHECK : DK_ICON_COPY, cb.x + 7, cb.y + 5, 14,
+            dk_gfx_fill_rrect(g, cb.x, cb.y, cb.w, cb.h, sf(app, 5.0f), COL_CARD_HOVER);
+        dk_gfx_draw_icon(g, copied ? DK_ICON_CHECK : DK_ICON_COPY, cb.x + s(app, 7), cb.y + s(app, 5), s(app, 14),
                          copied ? COL_SUCCESS : (hov_cp ? COL_TEXT : COL_TEXT_DIM));
 
         /* Message body */
@@ -1128,20 +1225,22 @@ static void paint_messages(App *app) {
         bool show_stream_cursor = (app->generating && i + 1 == app->msg_count && !m->is_user && app->caret_visible);
         const char *pt = m->stream_display.data ? m->stream_display.data : "";
         dk_layout_paint(g, &m->layout, m->doc, pt, m->stream_display.len,
-                        m->content_x, card_y + 34, vp_y0, vp_y1,
-                        s0, s1, show_stream_cursor);
+                        m->content_x, card_y + hdr34, vp_y0, vp_y1,
+                        s0, s1, show_stream_cursor, app->dpi);
     }
 
     /* Thin custom scrollbar */
     if (app->chat_content_h > vp.h) {
-        int track_h = vp.h - 16;
+        int track_h = vp.h - s(app, 16);
         int thumb_h = (vp.h * track_h) / app->chat_content_h;
-        if (thumb_h < 32) thumb_h = 32;
+        if (thumb_h < s(app, 32)) thumb_h = s(app, 32);
         int max_scroll = app->chat_content_h - vp.h;
-        int thumb_y = vp.y + 8 + (int)(((int64_t)app->chat_scroll_y * (track_h - thumb_h)) / max_scroll);
-        app->r_chat_scrollbar = (DkRect){ vp.x + vp.w - 11, thumb_y, 6, thumb_h };
+        int thumb_y = vp.y + s(app, 8) + (int)(((int64_t)app->chat_scroll_y * (track_h - thumb_h)) / max_scroll);
+        int sb_w = s(app, 6);
+        if (sb_w < 5) sb_w = 5;
+        app->r_chat_scrollbar = (DkRect){ vp.x + vp.w - s(app, 11), thumb_y, sb_w, thumb_h };
         bool hov_sb = app->dragging_scrollbar || pt_in_rect(app->mouse_x, app->mouse_y, app->r_chat_scrollbar);
-        dk_gfx_fill_rrect(g, app->r_chat_scrollbar.x, app->r_chat_scrollbar.y, 6, thumb_h, 3.0f,
+        dk_gfx_fill_rrect(g, app->r_chat_scrollbar.x, app->r_chat_scrollbar.y, sb_w, thumb_h, (float)sb_w * 0.5f,
                           hov_sb ? COL_SCROLL_HOVER : COL_SCROLL_THUMB);
     } else {
         app->r_chat_scrollbar = (DkRect){ 0, 0, 0, 0 };
@@ -1153,34 +1252,64 @@ static void paint_messages(App *app) {
 static void paint_composer(App *app) {
     DkGfx *g = app->gfx;
     DkRect box = app->r_composer_box;
-    bool focused = app->composer_focused && !app->key_modal_open && !app->generating;
+    bool focused = app->composer_focused && !app->key_modal_open && !app->generating && app->window_focused;
 
-    dk_gfx_fill_rrect(g, box.x, box.y, box.w, box.h, 14.0f, COL_COMPOSER);
-    dk_gfx_stroke_rrect(g, box.x, box.y, box.w, box.h, 14.0f, focused ? COL_ACCENT : COL_BORDER);
+    dk_gfx_fill_rrect(g, box.x, box.y, box.w, box.h, sf(app, 14.0f), COL_COMPOSER);
+    dk_gfx_stroke_rrect(g, box.x, box.y, box.w, box.h, sf(app, 14.0f), focused ? COL_ACCENT : COL_BORDER);
 
     /* Text area */
     DkRect tr = app->r_composer_text;
     dk_gfx_clip_push(g, tr);
-    DkFontMetrics fm = dk_gfx_font_metrics(g, DK_FONT_REGULAR, 15);
-    int lh = fm.line_height + 4;
+    int font15 = s(app, 15);
+    DkFontMetrics fm = dk_gfx_font_metrics(g, DK_FONT_REGULAR, font15);
+    int lh = fm.line_height + s(app, 4);
+    int cw_caret = s(app, 2);
+    if (cw_caret < 2) cw_caret = 2;
 
     if (app->composer.text.len == 0) {
         const char *ph = app->generating
             ? "Streaming response... (Esc to stop)"
             : "Message DKChatebras... (Enter to send, Shift+Enter for newline)";
-        dk_gfx_draw_text_ellipsize(g, tr.x, tr.y + fm.ascent + 2, tr.w,
-                                   DK_FONT_REGULAR, 15, COL_TEXT_DIM, ph, strlen(ph));
+        dk_gfx_draw_text_ellipsize(g, tr.x, tr.y + fm.ascent + s(app, 2), tr.w,
+                                   DK_FONT_REGULAR, font15, COL_TEXT_DIM, ph, strlen(ph));
         if (focused && app->caret_visible)
-            dk_gfx_fill_rect(g, tr.x, tr.y + 3, 2, lh - 5, COL_ACCENT);
+            dk_gfx_fill_rect(g, tr.x, tr.y + s(app, 3), cw_caret, lh - s(app, 5), COL_ACCENT);
     } else {
         size_t sel_a = 0, sel_b = 0;
         ti_sel_bounds(&app->composer, &sel_a, &sel_b);
 
-        const char *s = app->composer.text.data;
+        const char *txt = app->composer.text.data;
         size_t len = app->composer.text.len;
+
+        /* First pass: compute caret visual Y to scroll vertically when > 5 lines */
+        int caret_rel_y = 0;
+        {
+            int cx = 0, cy = 0;
+            size_t p = 0;
+            while (p < len && p < app->composer.caret) {
+                if (txt[p] == '\n') {
+                    cx = 0;
+                    cy += lh;
+                    p++;
+                    continue;
+                }
+                uint32_t cp = 0;
+                size_t adv = dk_utf8_decode(txt + p, txt + len, &cp);
+                int cw = dk_gfx_char_advance(g, DK_FONT_REGULAR, font15, cp);
+                if (cx > 0 && cx + cw > tr.w) {
+                    cx = 0;
+                    cy += lh;
+                }
+                cx += cw;
+                p += adv;
+            }
+            caret_rel_y = cy;
+        }
+        int scroll_y = (caret_rel_y + lh > tr.h) ? (caret_rel_y + lh - tr.h) : 0;
+
         int cur_x = tr.x;
-        int cur_y = tr.y;
-        int caret_x = tr.x, caret_y = tr.y;
+        int cur_y = tr.y - scroll_y;
+        int caret_x = tr.x, caret_y = cur_y;
         bool caret_placed = false;
 
         size_t pos = 0;
@@ -1192,15 +1321,15 @@ static void paint_composer(App *app) {
             }
             if (pos == len) break;
 
-            if (s[pos] == '\n') {
+            if (txt[pos] == '\n') {
                 cur_x = tr.x;
                 cur_y += lh;
                 pos++;
                 continue;
             }
             uint32_t cp = 0;
-            size_t adv = dk_utf8_decode(s + pos, s + len, &cp);
-            int cw = dk_gfx_char_advance(g, DK_FONT_REGULAR, 15, cp);
+            size_t adv = dk_utf8_decode(txt + pos, txt + len, &cp);
+            int cw = dk_gfx_char_advance(g, DK_FONT_REGULAR, font15, cp);
             if (cur_x > tr.x && (cur_x - tr.x) + cw > tr.w) {
                 cur_x = tr.x;
                 cur_y += lh;
@@ -1211,13 +1340,13 @@ static void paint_composer(App *app) {
             }
             if (pos >= sel_a && pos < sel_b)
                 dk_gfx_fill_rect(g, cur_x, cur_y + 1, cw, lh - 2, COL_SEL_BG);
-            dk_gfx_draw_text(g, cur_x, cur_y + fm.ascent + 2, DK_FONT_REGULAR, 15,
-                             COL_TEXT, s + pos, adv);
+            dk_gfx_draw_text(g, cur_x, cur_y + fm.ascent + s(app, 2), DK_FONT_REGULAR, font15,
+                             COL_TEXT, txt + pos, adv);
             cur_x += cw;
             pos += adv;
         }
         if (focused && app->caret_visible)
-            dk_gfx_fill_rect(g, caret_x, caret_y + 3, 2, lh - 5, COL_ACCENT);
+            dk_gfx_fill_rect(g, caret_x, caret_y + s(app, 3), cw_caret, lh - s(app, 5), COL_ACCENT);
     }
     dk_gfx_clip_pop(g);
 
@@ -1225,13 +1354,13 @@ static void paint_composer(App *app) {
     DkRect sb = app->r_send_btn;
     bool hov = pt_in_rect(app->mouse_x, app->mouse_y, sb);
     if (app->generating) {
-        dk_gfx_fill_rrect(g, sb.x, sb.y, sb.w, sb.h, 9.0f, hov ? DK_RGB(240, 92, 92) : COL_DANGER);
-        dk_gfx_draw_icon(g, DK_ICON_STOP, sb.x + 9, sb.y + 9, 18, DK_RGB(255, 255, 255));
+        dk_gfx_fill_rrect(g, sb.x, sb.y, sb.w, sb.h, sf(app, 9.0f), hov ? DK_RGB(240, 92, 92) : COL_DANGER);
+        dk_gfx_draw_icon(g, DK_ICON_STOP, sb.x + s(app, 9), sb.y + s(app, 9), s(app, 18), DK_RGB(255, 255, 255));
     } else {
         bool has_text = app->composer.text.len > 0;
         uint32_t bg = has_text ? (hov ? COL_ACCENT_HOVER : COL_ACCENT) : DK_RGB(28, 35, 44);
-        dk_gfx_fill_rrect(g, sb.x, sb.y, sb.w, sb.h, 9.0f, bg);
-        dk_gfx_draw_icon(g, DK_ICON_SEND, sb.x + 9, sb.y + 9, 18,
+        dk_gfx_fill_rrect(g, sb.x, sb.y, sb.w, sb.h, sf(app, 9.0f), bg);
+        dk_gfx_draw_icon(g, DK_ICON_SEND, sb.x + s(app, 9), sb.y + s(app, 9), s(app, 18),
                          has_text ? DK_RGB(255, 255, 255) : COL_TEXT_DIM);
     }
 }
@@ -1239,27 +1368,27 @@ static void paint_composer(App *app) {
 static void paint_model_menu(App *app) {
     if (!app->model_menu_open) return;
     DkGfx *g = app->gfx;
-    int w = app->r_model_btn.w + 24;
-    if (w < 176) w = 176;
-    int h = (int)MODEL_COUNT * 36 + 12;
+    int w = app->r_model_btn.w + s(app, 24);
+    if (w < s(app, 176)) w = s(app, 176);
+    int h = (int)MODEL_COUNT * s(app, 36) + s(app, 12);
     int x = app->r_model_btn.x + app->r_model_btn.w - w;
-    int y = app->r_model_btn.y + app->r_model_btn.h + 6;
+    int y = app->r_model_btn.y + app->r_model_btn.h + s(app, 6);
     app->r_model_menu = (DkRect){ x, y, w, h };
 
-    dk_gfx_fill_rrect(g, x, y, w, h, 10.0f, DK_RGB(18, 24, 32));
-    dk_gfx_stroke_rrect(g, x, y, w, h, 10.0f, COL_BORDER);
+    dk_gfx_fill_rrect(g, x, y, w, h, sf(app, 10.0f), DK_RGB(18, 24, 32));
+    dk_gfx_stroke_rrect(g, x, y, w, h, sf(app, 10.0f), COL_BORDER);
 
     for (size_t i = 0; i < MODEL_COUNT; i++) {
-        DkRect ir = { x + 6, y + 6 + (int)i * 36, w - 12, 32 };
+        DkRect ir = { x + s(app, 6), y + s(app, 6) + (int)i * s(app, 36), w - s(app, 12), s(app, 32) };
         app->r_model_items[i] = ir;
         bool hov = pt_in_rect(app->mouse_x, app->mouse_y, ir);
         bool sel = ((int)i == app->model_idx);
         if (hov || sel)
-            dk_gfx_fill_rrect(g, ir.x, ir.y, ir.w, ir.h, 6.0f, hov ? COL_CARD_HOVER : DK_RGB(24, 31, 41));
-        dk_gfx_draw_text(g, ir.x + 10, ir.y + 21, DK_FONT_MONO, 12,
+            dk_gfx_fill_rrect(g, ir.x, ir.y, ir.w, ir.h, sf(app, 6.0f), hov ? COL_CARD_HOVER : DK_RGB(24, 31, 41));
+        dk_gfx_draw_text(g, ir.x + s(app, 10), ir.y + s(app, 21), DK_FONT_MONO, s(app, 12),
                          sel ? COL_TEXT : COL_TEXT_SUB, MODELS[i], strlen(MODELS[i]));
         if (sel)
-            dk_gfx_draw_icon(g, DK_ICON_CHECK, ir.x + ir.w - 22, ir.y + 9, 14, COL_ACCENT);
+            dk_gfx_draw_icon(g, DK_ICON_CHECK, ir.x + ir.w - s(app, 22), ir.y + s(app, 9), s(app, 14), COL_ACCENT);
     }
 }
 
@@ -1269,48 +1398,52 @@ static void paint_key_modal(App *app) {
 
     dk_gfx_fill_rect(g, 0, 0, app->win_w, app->win_h, COL_SCRIM);
 
-    int mw = 460;
-    if (mw > app->win_w - 32) mw = app->win_w - 32;
-    int mh = 232;
+    int mw = s(app, 460);
+    if (mw > app->win_w - s(app, 32)) mw = app->win_w - s(app, 32);
+    int mh = s(app, 232);
     int mx = (app->win_w - mw) / 2;
     int my = (app->win_h - mh) / 2;
     app->r_modal_box = (DkRect){ mx, my, mw, mh };
 
-    dk_gfx_fill_rrect(g, mx, my, mw, mh, 14.0f, DK_RGB(16, 21, 28));
-    dk_gfx_stroke_rrect(g, mx, my, mw, mh, 14.0f, COL_BORDER);
+    dk_gfx_fill_rrect(g, mx, my, mw, mh, sf(app, 14.0f), DK_RGB(16, 21, 28));
+    dk_gfx_stroke_rrect(g, mx, my, mw, mh, sf(app, 14.0f), COL_BORDER);
 
-    dk_gfx_draw_icon(g, DK_ICON_KEY, mx + 24, my + 24, 20, COL_ACCENT);
-    dk_gfx_draw_text(g, mx + 52, my + 40, DK_FONT_BOLD, 17, COL_TEXT, "Connect to Cerebras", 19);
+    dk_gfx_draw_icon(g, DK_ICON_KEY, mx + s(app, 24), my + s(app, 24), s(app, 20), COL_ACCENT);
+    dk_gfx_draw_text(g, mx + s(app, 52), my + s(app, 40), DK_FONT_BOLD, s(app, 17), COL_TEXT, "Connect to Cerebras", 19);
 
+    int font13 = s(app, 13);
     const char *d1 = "Stored via system keyring (Secret Service) or local 0600 file.";
     const char *d2 = "Sent directly to api.cerebras.ai and nowhere else.";
-    dk_gfx_draw_text(g, mx + 24, my + 70, DK_FONT_REGULAR, 13, COL_TEXT_SUB, d1, strlen(d1));
-    dk_gfx_draw_text(g, mx + 24, my + 90, DK_FONT_REGULAR, 13, COL_TEXT_SUB, d2, strlen(d2));
+    dk_gfx_draw_text(g, mx + s(app, 24), my + s(app, 70), DK_FONT_REGULAR, font13, COL_TEXT_SUB, d1, strlen(d1));
+    dk_gfx_draw_text(g, mx + s(app, 24), my + s(app, 90), DK_FONT_REGULAR, font13, COL_TEXT_SUB, d2, strlen(d2));
 
     /* Key input box */
-    app->r_modal_input = (DkRect){ mx + 24, my + 112, mw - 48, 42 };
+    app->r_modal_input = (DkRect){ mx + s(app, 24), my + s(app, 112), mw - s(app, 48), s(app, 42) };
     dk_gfx_fill_rrect(g, app->r_modal_input.x, app->r_modal_input.y,
-                      app->r_modal_input.w, 42, 8.0f, COL_INPUT_BG);
+                      app->r_modal_input.w, app->r_modal_input.h, sf(app, 8.0f), COL_INPUT_BG);
     dk_gfx_stroke_rrect(g, app->r_modal_input.x, app->r_modal_input.y,
-                        app->r_modal_input.w, 42, 8.0f, COL_ACCENT);
+                        app->r_modal_input.w, app->r_modal_input.h, sf(app, 8.0f), COL_ACCENT);
 
-    app->r_modal_peek = (DkRect){ app->r_modal_input.x + app->r_modal_input.w - 36,
-                                  app->r_modal_input.y + 5, 32, 32 };
+    app->r_modal_peek = (DkRect){ app->r_modal_input.x + app->r_modal_input.w - s(app, 36),
+                                  app->r_modal_input.y + s(app, 5), s(app, 32), s(app, 32) };
     bool hov_peek = pt_in_rect(app->mouse_x, app->mouse_y, app->r_modal_peek);
     if (hov_peek)
-        dk_gfx_fill_rrect(g, app->r_modal_peek.x, app->r_modal_peek.y, 32, 32, 6.0f, COL_CARD_HOVER);
-    dk_gfx_draw_icon(g, DK_ICON_EYE, app->r_modal_peek.x + 7, app->r_modal_peek.y + 7, 18,
+        dk_gfx_fill_rrect(g, app->r_modal_peek.x, app->r_modal_peek.y, app->r_modal_peek.w, app->r_modal_peek.h,
+                          sf(app, 6.0f), COL_CARD_HOVER);
+    dk_gfx_draw_icon(g, DK_ICON_EYE, app->r_modal_peek.x + s(app, 7), app->r_modal_peek.y + s(app, 7), s(app, 18),
                      app->key_peek ? COL_ACCENT : COL_TEXT_SUB);
 
-    DkRect text_clip = { app->r_modal_input.x + 12, app->r_modal_input.y + 4,
-                         app->r_modal_input.w - 52, 34 };
+    DkRect text_clip = { app->r_modal_input.x + s(app, 12), app->r_modal_input.y + s(app, 4),
+                         app->r_modal_input.w - s(app, 52), s(app, 34) };
     dk_gfx_clip_push(g, text_clip);
-    int baseline = app->r_modal_input.y + 26;
+    int baseline = app->r_modal_input.y + s(app, 26);
+    int cw_caret = s(app, 2);
+    if (cw_caret < 2) cw_caret = 2;
     if (app->key_input.text.len == 0) {
         const char *ph = app->has_api_key ? "Enter new key to replace saved key..." : "csk-...";
-        dk_gfx_draw_text(g, text_clip.x, baseline, DK_FONT_MONO, 13, COL_TEXT_DIM, ph, strlen(ph));
-        if (app->caret_visible)
-            dk_gfx_fill_rect(g, text_clip.x, app->r_modal_input.y + 10, 2, 22, COL_ACCENT);
+        dk_gfx_draw_text(g, text_clip.x, baseline, DK_FONT_MONO, font13, COL_TEXT_DIM, ph, strlen(ph));
+        if (app->window_focused && app->caret_visible)
+            dk_gfx_fill_rect(g, text_clip.x, app->r_modal_input.y + s(app, 10), cw_caret, s(app, 22), COL_ACCENT);
     } else {
         DkStr disp;
         dk_str_init_cap(&disp, app->key_input.text.len * 3 + 4);
@@ -1327,45 +1460,48 @@ static void paint_key_modal(App *app) {
         }
         if (app->key_input.caret >= app->key_input.text.len) caret_disp_bytes = disp.len;
 
-        int caret_px = dk_gfx_text_width(g, DK_FONT_MONO, 13, disp.data, caret_disp_bytes);
-        int scroll_x = caret_px > text_clip.w - 10 ? (caret_px - text_clip.w + 10) : 0;
-        dk_gfx_draw_text(g, text_clip.x - scroll_x, baseline, DK_FONT_MONO, 13,
+        int caret_px = dk_gfx_text_width(g, DK_FONT_MONO, font13, disp.data, caret_disp_bytes);
+        int scroll_x = caret_px > text_clip.w - s(app, 10) ? (caret_px - text_clip.w + s(app, 10)) : 0;
+        dk_gfx_draw_text(g, text_clip.x - scroll_x, baseline, DK_FONT_MONO, font13,
                          COL_TEXT, disp.data, disp.len);
-        if (app->caret_visible)
-            dk_gfx_fill_rect(g, text_clip.x + caret_px - scroll_x, app->r_modal_input.y + 10, 2, 22, COL_ACCENT);
+        if (app->window_focused && app->caret_visible)
+            dk_gfx_fill_rect(g, text_clip.x + caret_px - scroll_x, app->r_modal_input.y + s(app, 10),
+                             cw_caret, s(app, 22), COL_ACCENT);
         dk_str_free(&disp);
     }
     dk_gfx_clip_pop(g);
 
     /* Action buttons */
-    int by = my + mh - 56;
-    app->r_modal_save = (DkRect){ mx + mw - 124, by, 100, 36 };
-    app->r_modal_cancel = (DkRect){ app->r_modal_save.x - 94, by, 84, 36 };
-    app->r_modal_clear = app->has_api_key ? (DkRect){ mx + 24, by, 96, 36 } : (DkRect){ 0, 0, 0, 0 };
+    int by = my + mh - s(app, 56);
+    int bh = s(app, 36);
+    app->r_modal_save = (DkRect){ mx + mw - s(app, 124), by, s(app, 100), bh };
+    app->r_modal_cancel = (DkRect){ app->r_modal_save.x - s(app, 94), by, s(app, 84), bh };
+    app->r_modal_clear = app->has_api_key ? (DkRect){ mx + s(app, 24), by, s(app, 96), bh } : (DkRect){ 0, 0, 0, 0 };
 
     if (app->has_api_key) {
         bool hc = pt_in_rect(app->mouse_x, app->mouse_y, app->r_modal_clear);
-        dk_gfx_fill_rrect(g, app->r_modal_clear.x, app->r_modal_clear.y, 96, 36, 8.0f,
+        dk_gfx_fill_rrect(g, app->r_modal_clear.x, app->r_modal_clear.y, app->r_modal_clear.w, bh, sf(app, 8.0f),
                           hc ? COL_DANGER_SOFT : COL_CARD);
-        dk_gfx_stroke_rrect(g, app->r_modal_clear.x, app->r_modal_clear.y, 96, 36, 8.0f,
+        dk_gfx_stroke_rrect(g, app->r_modal_clear.x, app->r_modal_clear.y, app->r_modal_clear.w, bh, sf(app, 8.0f),
                             hc ? COL_DANGER : COL_BORDER);
-        int rw = dk_gfx_text_width(g, DK_FONT_REGULAR, 13, "Remove", 6);
-        dk_gfx_draw_text(g, app->r_modal_clear.x + (96 - rw) / 2, by + 23, DK_FONT_REGULAR, 13,
+        int rw = dk_gfx_text_width(g, DK_FONT_REGULAR, font13, "Remove", 6);
+        dk_gfx_draw_text(g, app->r_modal_clear.x + (app->r_modal_clear.w - rw) / 2, by + s(app, 23), DK_FONT_REGULAR, font13,
                          COL_DANGER, "Remove", 6);
     }
 
     bool hcan = pt_in_rect(app->mouse_x, app->mouse_y, app->r_modal_cancel);
-    dk_gfx_fill_rrect(g, app->r_modal_cancel.x, app->r_modal_cancel.y, 84, 36, 8.0f,
+    dk_gfx_fill_rrect(g, app->r_modal_cancel.x, app->r_modal_cancel.y, app->r_modal_cancel.w, bh, sf(app, 8.0f),
                       hcan ? COL_CARD_HOVER : COL_CARD);
-    dk_gfx_stroke_rrect(g, app->r_modal_cancel.x, app->r_modal_cancel.y, 84, 36, 8.0f, COL_BORDER);
-    int cw_c = dk_gfx_text_width(g, DK_FONT_REGULAR, 13, "Cancel", 6);
-    dk_gfx_draw_text(g, app->r_modal_cancel.x + (84 - cw_c) / 2, by + 23, DK_FONT_REGULAR, 13, COL_TEXT_SUB, "Cancel", 6);
+    dk_gfx_stroke_rrect(g, app->r_modal_cancel.x, app->r_modal_cancel.y, app->r_modal_cancel.w, bh, sf(app, 8.0f), COL_BORDER);
+    int cw_c = dk_gfx_text_width(g, DK_FONT_REGULAR, font13, "Cancel", 6);
+    dk_gfx_draw_text(g, app->r_modal_cancel.x + (app->r_modal_cancel.w - cw_c) / 2, by + s(app, 23), DK_FONT_REGULAR, font13,
+                     COL_TEXT_SUB, "Cancel", 6);
 
     bool hsav = pt_in_rect(app->mouse_x, app->mouse_y, app->r_modal_save);
-    dk_gfx_fill_rrect(g, app->r_modal_save.x, app->r_modal_save.y, 100, 36, 8.0f,
+    dk_gfx_fill_rrect(g, app->r_modal_save.x, app->r_modal_save.y, app->r_modal_save.w, bh, sf(app, 8.0f),
                       hsav ? COL_ACCENT_HOVER : COL_ACCENT);
-    int sw_s = dk_gfx_text_width(g, DK_FONT_BOLD, 13, "Save Key", 8);
-    dk_gfx_draw_text(g, app->r_modal_save.x + (100 - sw_s) / 2, by + 23, DK_FONT_BOLD, 13,
+    int sw_s = dk_gfx_text_width(g, DK_FONT_BOLD, font13, "Save Key", 8);
+    dk_gfx_draw_text(g, app->r_modal_save.x + (app->r_modal_save.w - sw_s) / 2, by + s(app, 23), DK_FONT_BOLD, font13,
                      DK_RGB(255, 255, 255), "Save Key", 8);
 }
 
@@ -1373,12 +1509,14 @@ static void paint_toast(App *app) {
     if (!app->toast_msg[0] || now_ms() >= app->toast_until_ms)
         return;
     DkGfx *g = app->gfx;
-    int tw = dk_gfx_text_width(g, DK_FONT_REGULAR, 13, app->toast_msg, strlen(app->toast_msg)) + 32;
+    int font13 = s(app, 13);
+    int tw = dk_gfx_text_width(g, DK_FONT_REGULAR, font13, app->toast_msg, strlen(app->toast_msg)) + s(app, 32);
     int tx = app->r_chat_viewport.x + (app->r_chat_viewport.w - tw) / 2;
-    int ty = TOPBAR_HEIGHT + 12;
-    dk_gfx_fill_rrect(g, tx, ty, tw, 34, 17.0f, DK_RGB(25, 33, 44));
-    dk_gfx_stroke_rrect(g, tx, ty, tw, 34, 17.0f, COL_BORDER);
-    dk_gfx_draw_text(g, tx + 16, ty + 22, DK_FONT_REGULAR, 13, COL_TEXT,
+    int ty = s(app, TOPBAR_HEIGHT_DIP + 12);
+    int th = s(app, 34);
+    dk_gfx_fill_rrect(g, tx, ty, tw, th, sf(app, 17.0f), DK_RGB(25, 33, 44));
+    dk_gfx_stroke_rrect(g, tx, ty, tw, th, sf(app, 17.0f), COL_BORDER);
+    dk_gfx_draw_text(g, tx + s(app, 16), ty + s(app, 22), DK_FONT_REGULAR, font13, COL_TEXT,
                      app->toast_msg, strlen(app->toast_msg));
 }
 
@@ -1386,9 +1524,10 @@ static void render_frame(App *app) {
     relayout_messages(app);
     dk_gfx_clear(app->gfx, COL_BG);
 
-    int sb_w = (!app->sidebar_collapsed && app->sidebar_open) ? SIDEBAR_WIDTH : 0;
+    int sb_w = (!app->sidebar_collapsed && app->sidebar_open) ? s(app, SIDEBAR_WIDTH_DIP) : 0;
     int main_x = sb_w;
     int main_w = app->win_w - sb_w;
+    if (main_w < 1) main_w = 1;
 
     paint_topbar(app, main_x, main_w);
     paint_messages(app);
@@ -1410,15 +1549,15 @@ static void handle_mouse_motion(App *app, int x, int y) {
     app->mouse_y = y;
 
     if (app->dragging_scrollbar && app->chat_content_h > app->r_chat_viewport.h) {
-        int track_h = app->r_chat_viewport.h - 16;
+        int track_h = app->r_chat_viewport.h - s(app, 16);
         int thumb_h = app->r_chat_scrollbar.h;
         int max_scroll = app->chat_content_h - app->r_chat_viewport.h;
-        int rel = y - (app->r_chat_viewport.y + 8) - app->scroll_drag_offset;
+        int rel = y - (app->r_chat_viewport.y + s(app, 8)) - app->scroll_drag_offset;
         if (track_h > thumb_h) {
             app->chat_scroll_y = (int)(((int64_t)rel * max_scroll) / (track_h - thumb_h));
             if (app->chat_scroll_y < 0) app->chat_scroll_y = 0;
             if (app->chat_scroll_y > max_scroll) app->chat_scroll_y = max_scroll;
-            app->auto_scroll = (app->chat_scroll_y >= max_scroll - 8);
+            app->auto_scroll = (app->chat_scroll_y >= max_scroll - s(app, 8));
         }
         app->dirty = true;
         return;
@@ -1430,7 +1569,7 @@ static void handle_mouse_motion(App *app, int x, int y) {
         const char *pt = m->stream_display.data ? m->stream_display.data : "";
         size_t hit = 0;
         if (dk_layout_hit_test(app->gfx, &m->layout, m->doc, pt, m->stream_display.len,
-                               x - m->content_x, y - (card_y + 34), &hit, NULL, NULL)) {
+                               x - m->content_x, y - (card_y + s(app, 34)), &hit, NULL, NULL, app->dpi)) {
             app->sel_caret = hit;
             app->dirty = true;
         }
@@ -1465,17 +1604,18 @@ static void handle_mouse_motion(App *app, int x, int y) {
                 if (pt_in_rect(x, y, app->r_starter[i])) desired = app->cur_hand;
             }
         } else {
+            int hdr34 = s(app, 34);
             for (size_t i = 0; i < app->msg_count; i++) {
                 UiMsg *m = &app->msgs[i];
                 int card_y = app->r_chat_viewport.y + m->card_y - app->chat_scroll_y;
                 if (y < card_y || y > card_y + m->card_h) continue;
-                DkRect cb = { m->copy_btn.x, card_y + 7, 28, 24 };
+                DkRect cb = { m->copy_btn.x, card_y + s(app, 7), s(app, 28), s(app, 24) };
                 if (pt_in_rect(x, y, cb)) { desired = app->cur_hand; break; }
-                if (x >= m->content_x && x <= m->content_x + m->content_w && y >= card_y + 34) {
+                if (x >= m->content_x && x <= m->content_x + m->content_w && y >= card_y + hdr34) {
                     const char *url = NULL;
                     const char *pt = m->stream_display.data ? m->stream_display.data : "";
                     dk_layout_hit_test(app->gfx, &m->layout, m->doc, pt, m->stream_display.len,
-                                       x - m->content_x, y - (card_y + 34), NULL, &url, NULL);
+                                       x - m->content_x, y - (card_y + hdr34), NULL, &url, NULL, app->dpi);
                     desired = url ? app->cur_hand : app->cur_ibeam;
                     break;
                 }
@@ -1493,7 +1633,7 @@ static void handle_mouse_press(App *app, XButtonEvent *ev) {
 
     /* Mouse wheel scroll */
     if (ev->button == Button4 || ev->button == Button5) {
-        int delta = (ev->button == Button4) ? -54 : 54;
+        int delta = (ev->button == Button4) ? -s(app, 54) : s(app, 54);
         if (app->sidebar_open && pt_in_rect(x, y, app->r_hist_viewport)) {
             app->history_scroll_y += delta;
             if (app->history_scroll_y < 0) app->history_scroll_y = 0;
@@ -1503,7 +1643,7 @@ static void handle_mouse_press(App *app, XButtonEvent *ev) {
             if (max_sc < 0) max_sc = 0;
             if (app->chat_scroll_y < 0) app->chat_scroll_y = 0;
             if (app->chat_scroll_y > max_sc) app->chat_scroll_y = max_sc;
-            app->auto_scroll = (app->chat_scroll_y >= max_sc - 8);
+            app->auto_scroll = (app->chat_scroll_y >= max_sc - s(app, 8));
         }
         app->dirty = true;
         return;
@@ -1542,26 +1682,27 @@ static void handle_mouse_press(App *app, XButtonEvent *ev) {
 
     /* 3. Sidebar interactions */
     if (app->sidebar_open) {
-        if (app->sidebar_collapsed && x >= SIDEBAR_WIDTH) {
+        int sb_w = s(app, SIDEBAR_WIDTH_DIP);
+        if (app->sidebar_collapsed && x >= sb_w) {
             app->sidebar_open = false;
             app->dirty = true;
             return;
         }
-        if (x < SIDEBAR_WIDTH) {
+        if (x < sb_w) {
             if (pt_in_rect(x, y, app->r_new_chat)) {
                 action_new_chat(app);
                 return;
             }
             if (pt_in_rect(x, y, app->r_hist_viewport) && app->history.count > 0) {
-                int item_h = 54;
+                int item_h = s(app, 54);
                 int rel_y = y - app->r_hist_viewport.y + app->history_scroll_y;
                 if (rel_y >= 0) {
                     size_t row = (size_t)(rel_y / item_h);
                     if (row < app->history.count) {
                         size_t idx = app->history.count - 1 - row;
                         int iy = app->r_hist_viewport.y + (int)row * item_h - app->history_scroll_y;
-                        DkRect ir = { 10, iy + 2, SIDEBAR_WIDTH - 22, item_h - 4 };
-                        DkRect dr = { ir.x + ir.w - 30, ir.y + 12, 24, 24 };
+                        DkRect ir = { s(app, 10), iy + s(app, 2), sb_w - s(app, 22), item_h - s(app, 4) };
+                        DkRect dr = { ir.x + ir.w - s(app, 30), ir.y + s(app, 12), s(app, 24), s(app, 24) };
                         if (!app->generating && pt_in_rect(x, y, dr)) {
                             char *id = dk_strdup(app->history.items[idx].id);
                             action_delete_chat_by_id(app, id);
@@ -1645,12 +1786,13 @@ static void handle_mouse_press(App *app, XButtonEvent *ev) {
     /* 8. Message cards (copy button, link click, text selection) */
     if (pt_in_rect(x, y, app->r_chat_viewport)) {
         app->sel_msg_idx = -1;
+        int hdr34 = s(app, 34);
         for (size_t i = 0; i < app->msg_count; i++) {
             UiMsg *m = &app->msgs[i];
             int card_y = app->r_chat_viewport.y + m->card_y - app->chat_scroll_y;
             if (y < card_y || y > card_y + m->card_h) continue;
 
-            DkRect cb = { m->copy_btn.x, card_y + 7, 28, 24 };
+            DkRect cb = { m->copy_btn.x, card_y + s(app, 7), s(app, 28), s(app, 24) };
             if (pt_in_rect(x, y, cb)) {
                 clipboard_set(app, m->raw.data ? m->raw.data : "", m->raw.len);
                 m->copied_until_ms = now_ms() + 1800;
@@ -1663,7 +1805,7 @@ static void handle_mouse_press(App *app, XButtonEvent *ev) {
             const char *url = NULL;
             size_t url_len = 0;
             if (dk_layout_hit_test(app->gfx, &m->layout, m->doc, pt, m->stream_display.len,
-                                   x - m->content_x, y - (card_y + 34), &hit, &url, &url_len)) {
+                                   x - m->content_x, y - (card_y + hdr34), &hit, &url, &url_len, app->dpi)) {
                 if (url && url_len > 0) {
                     open_url_external(url, url_len);
                     return;
@@ -1739,7 +1881,7 @@ static void handle_key_press(App *app, XKeyEvent *ev) {
             if (max_sc < 0) max_sc = 0;
             if (app->chat_scroll_y < 0) app->chat_scroll_y = 0;
             if (app->chat_scroll_y > max_sc) app->chat_scroll_y = max_sc;
-            app->auto_scroll = (app->chat_scroll_y >= max_sc - 8);
+            app->auto_scroll = (app->chat_scroll_y >= max_sc - s(app, 8));
             app->dirty = true;
             return;
         }
@@ -1902,10 +2044,9 @@ int dk_app_run(int argc, char **argv) {
 
     App app;
     memset(&app, 0, sizeof(app));
-    app.win_w = 1100;
-    app.win_h = 760;
     app.sidebar_open = true;
     app.composer_focused = true;
+    app.window_focused = true;
     app.auto_scroll = true;
     app.sel_msg_idx = -1;
     app.hovered_hist_idx = -1;
@@ -1922,6 +2063,9 @@ int dk_app_run(int argc, char **argv) {
     }
     app.screen = DefaultScreen(app.dpy);
     Window root = RootWindow(app.dpy, app.screen);
+    app.dpi = detect_x11_dpi(app.dpy, root);
+    app.win_w = s(&app, 1100);
+    app.win_h = s(&app, 760);
 
     XSetWindowAttributes swa;
     swa.background_pixel = 0x080B0F;
@@ -1937,8 +2081,8 @@ int dk_app_run(int argc, char **argv) {
     XSizeHints *sh = XAllocSizeHints();
     if (sh) {
         sh->flags = PMinSize;
-        sh->min_width = 480;
-        sh->min_height = 420;
+        sh->min_width = s(&app, 480);
+        sh->min_height = s(&app, 420);
         XSetWMNormalHints(app.dpy, app.win, sh);
         XFree(sh);
     }
@@ -1955,6 +2099,7 @@ int dk_app_run(int argc, char **argv) {
     app.atom_clip_prop = XInternAtom(app.dpy, "DK_CLIP_DATA", False);
     app.atom_net_wm_name = XInternAtom(app.dpy, "_NET_WM_NAME", False);
     app.atom_net_wm_pid  = XInternAtom(app.dpy, "_NET_WM_PID", False);
+    app.atom_net_wm_icon = XInternAtom(app.dpy, "_NET_WM_ICON", False);
     XSetWMProtocols(app.dpy, app.win, &app.atom_wm_delete, 1);
     XChangeProperty(app.dpy, app.win, app.atom_net_wm_name, app.atom_utf8, 8,
                     PropModeReplace, (const unsigned char *)"DKChatebras", 11);
@@ -2014,6 +2159,7 @@ int dk_app_run(int argc, char **argv) {
 
     XMapWindow(app.dpy, app.win);
     render_frame(&app);
+    set_window_brand_icon(app.dpy, app.win, app.atom_net_wm_icon);
 
     int xfd = ConnectionNumber(app.dpy);
     int nfd = dk_net_wake_fd(app.net);
@@ -2064,12 +2210,15 @@ int dk_app_run(int argc, char **argv) {
                 break;
             case FocusIn:
                 if (app.xic) XSetICFocus(app.xic);
+                app.window_focused = true;
                 app.caret_visible = true;
                 app.last_blink_toggle = now_ms();
                 app.dirty = true;
                 break;
             case FocusOut:
                 if (app.xic) XUnsetICFocus(app.xic);
+                app.window_focused = false;
+                app.dirty = true;
                 break;
             }
         }
@@ -2078,8 +2227,8 @@ int dk_app_run(int argc, char **argv) {
 
         uint64_t t = now_ms();
         /* Caret blink & toast expiry */
-        if ((app.composer_focused || app.key_modal_open || app.generating) &&
-            t - app.last_blink_toggle >= 530) {
+        bool need_blink = (app.window_focused && (app.composer_focused || app.key_modal_open)) || app.generating;
+        if (need_blink && t - app.last_blink_toggle >= 530) {
             app.caret_visible = !app.caret_visible;
             app.last_blink_toggle = t;
             app.dirty = true;
@@ -2104,11 +2253,11 @@ int dk_app_run(int argc, char **argv) {
             { .fd = kfd, .events = POLLIN },
         };
         int nfds = (kfd >= 0) ? 3 : 2;
-        int timeout_ms = 530;
+        int timeout_ms = need_blink ? 530 : -1;
         if (app.dirty && app.generating) timeout_ms = 16;
         else if (app.toast_msg[0]) {
             uint64_t rem = (app.toast_until_ms > t) ? (app.toast_until_ms - t) : 10;
-            if ((int)rem < timeout_ms) timeout_ms = (int)rem;
+            if (timeout_ms < 0 || (int)rem < timeout_ms) timeout_ms = (int)rem;
         }
 
         int pr = poll(pfds, (nfds_t)nfds, timeout_ms);

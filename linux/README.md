@@ -2,14 +2,14 @@
 
 DKChatebras for Linux is a fast, minimal, dependency-light native desktop client written in C17. It talks directly to X11 (with MIT-SHM), FreeType2, Fontconfig, and lazy-loaded system OpenSSL (`libssl.so.4` / `libssl.so.3` / `libssl.so.1.1`) — with **no Electron, WebView, GTK, Qt, GLib, libsoup, json-glib, or libsecret**.
 
-The stripped release executable is **~176 KiB** and links directly to only **6 system libraries** (`libX11`, `libXext`, `libfreetype`, `libfontconfig`, `libm`, `libc`).
+The stripped release executable is **~188 KiB** and links directly to only **6 system libraries** (`libX11`, `libXext`, `libfreetype`, `libfontconfig`, `libm`, `libc`).
 
 > **Note on privilege elevation:** Commands below use [`doas`](https://wiki.archlinux.org/title/Doas) by default. See the [ArchWiki `doas` guide](https://wiki.archlinux.org/title/Doas) or [OpenDoas on GitHub](https://github.com/Duncaen/OpenDoas) for how to install and configure `doas` on Linux. Equivalent `sudo` alternatives are included alongside each command.
 
 ## Features
 
-- **Minimal & fast native UI**: Direct X11 + MIT-SHM ARGB32 software rendering with analytical anti-aliased rounded geometry, FreeType2 glyph caching with automatic Fontconfig fallback faces, viewport culling, and 60 fps streaming paint pacing
-- **Responsive layout**: Collapsible sidebar that automatically switches to an overlay drawer below `740px` width, top-bar model selector (`gpt-oss-120b`, `gemma-4-31b`), API key modal, empty-state starter prompts, toast notifications, and full X11 `CLIPBOARD` copy/cut/paste
+- **Minimal & fast native UI**: Direct X11 + MIT-SHM ARGB32 software rendering with analytical anti-aliased rounded geometry, FreeType2 glyph caching with automatic Fontconfig fallback faces, HiDPI scaling (`Xft.dpi` / `DK_DPI`), programmatic `_NET_WM_ICON` brand icon, focus-aware caret/border pausing, viewport culling, and 60 fps streaming paint pacing
+- **Responsive layout**: Collapsible sidebar that automatically switches to an overlay drawer below `740px` DIP width, top-bar model selector (`gpt-oss-120b`, `gemma-4-31b`), API key modal with eye peek toggle, empty-state starter prompts, composer vertical scrolling beyond 5 lines, toast notifications, and full X11 `CLIPBOARD` copy/cut/paste
 - **Rich native Markdown, GFM Tables & LaTeX**: Zero-dependency single-pass parser supporting headings 1–6, nested bold/italic/strikethrough, inline code pills, clickable links (`xdg-open`), coral-bordered blockquotes, ordered/unordered lists, horizontal rules, fenced code blocks with language headers, bordered auto-sized GFM tables with `<br>` support, balanced-brace LaTeX math normalization (`\frac`, `\underbrace`, Greek & math symbols), and keycap/emoji glyph normalization
 - **Direct streaming HTTPS**: Non-blocking POSIX TCP + lazy `dlopen` OpenSSL with full `SSL_VERIFY_PEER` certificate and hostname verification, HTTP/1.1 chunked/SSE streaming, and instant pipe-signaled cancellation
 - **Lazy local history**: 100% compatible with previous versions (`~/.local/share/dkchatebras/chats/index.json` + `<uuid>.json`), atomic `0600` writes on a background writer thread so disk I/O never stalls the UI
@@ -20,13 +20,13 @@ The stripped release executable is **~176 KiB** and links directly to only **6 s
 Install the prebuilt binary directly into `/usr/local/bin/dkchatebras` using `doas`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v4/DKChatebras-v4-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v6/DKChatebras-v6-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 Alternative using `sudo`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v4/DKChatebras-v4-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v6/DKChatebras-v6-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 ## Keyboard shortcuts
@@ -40,21 +40,19 @@ curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v4/DKChate
 - `Escape` — Close modal/dropdown, clear selection, or stop active generation
 - `Ctrl+Q` — Quit
 
-## Benchmarks vs previous GTK4/libadwaita build (`v3`)
+## Benchmarks vs previous builds (`v3` GTK4 & `v4` C17)
 
 Measured on Fedora 45 (`x86_64`, live X11 `:0`), same isolated `XDG_DATA_HOME` fixture:
 
-| Metric | Old GTK4/libadwaita (`v3`) | New Native C17/X11 (`v4`) | Improvement |
-| --- | ---: | ---: | ---: |
-| Release artifact size | 32.19 MiB (AppImage) | **176 KiB** binary / **94 KiB** `.tar.gz` | **188× – 350× smaller** |
-| Direct `NEEDED` shared libs | 9 (GTK4/Adwaita/Soup/JSON/Secret) | **6** (`X11`, `Xext`, `freetype`, `fontconfig`, `m`, `c`) | No toolkit stack |
-| Total `ldd` runtime libs | 119 | **20** | **6.0× fewer** |
-| Startup to mapped window (median, 8 runs) | 123.8 ms | **35.6 ms** | **3.5× faster** |
-| Idle memory (RSS / PSS / PrivDirty) | 117.0 / 50.2 / 29.3 MiB | **15.6 / 4.55 / 3.27 MiB** | **7.5×–11× lower** |
-| 50-message chat loaded (RSS / PSS / PrivDirty) | 192.3 / 121.1 / 99.2 MiB | **28.3 / 11.2 / 3.62 MiB** | **6.8×–27× lower** |
-| Idle threads | 22–24 | **2** | **11× fewer** |
-| Markdown parse (2,000 iters, rich doc) | 46.29 µs/iter (20.5 MB/s) | **5.94 µs/iter (160.0 MB/s)** | **7.8× faster** |
-| Markdown parse + full wrap/table layout | 46.29 µs/iter (parse only) | **23.56 µs/iter (40.4 MB/s)** | **2.0× faster** (incl. layout) |
+| Metric | Old GTK4/libadwaita (`v3`) | Native C17/X11 (`v4`) | Native C17/X11 (`v6`, Windows UI parity) | Change vs `v4` |
+| --- | ---: | ---: | ---: | ---: |
+| Release artifact size | 32.19 MiB (AppImage) | 175.7 KiB binary | **187.7 KiB** binary | +12 KiB (HiDPI + icon + scroll) |
+| Direct `NEEDED` shared libs | 9 (GTK4/Adwaita/Soup/JSON/Secret) | 6 (`X11`, `Xext`, `freetype`, `fontconfig`, `m`, `c`) | **6** | Zero new deps |
+| Startup to mapped window (median, 7 runs) | 123.8 ms | 47.9 ms | **42.6 ms** | **11% faster** |
+| Idle memory (PrivDirty) | 29.3 MiB | 3.26 MiB | **3.29 MiB** | Parity |
+| Idle threads | 22–24 | 2 | **1** | **2× fewer (lazy writer)** |
+| Markdown parse (2,000 iters, 873B rich doc) | 46.29 µs/iter (20.5 MB/s) | 4.52 µs/iter (184.3 MB/s) | **4.50 µs/iter (185.2 MB/s)** | Faster |
+| Markdown parse + full wrap/table layout | — | 13.90 µs/iter (59.9 MB/s) | **8.54 µs/iter (97.5 MB/s)** | **1.63× faster (`O(log S)` spans)** |
 
 ## Build dependencies
 
@@ -86,8 +84,9 @@ doas pacman -S gcc make pkgconf libx11 libxext freetype2 fontconfig
 From this `linux/` directory:
 
 ```sh
-make release          # builds stripped build/dkchatebras (~176 KiB)
+make release          # builds stripped build/dkchatebras (~188 KiB)
 make test             # runs 71 Markdown, LaTeX, GFM table, JSON, and store assertions
+make bench            # runs Markdown parse + full layout throughput benchmark
 ./build/dkchatebras
 ```
 
@@ -108,7 +107,7 @@ make install PREFIX="$HOME/.local"     # installs under ~/.local (no root requir
 Build release distribution artifacts (`build/dist/DKChatebras-<ver>-linux-<arch>` and `.tar.gz`):
 
 ```sh
-./packaging/build-release.sh v4
+./packaging/build-release.sh v6
 ```
 
 ## Validation

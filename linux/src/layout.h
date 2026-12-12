@@ -36,6 +36,7 @@ typedef struct {
 
 typedef struct {
     int cached_width;
+    uint32_t cached_dpi;
     int total_height;
     DkVisLine *lines;
     size_t line_count;
@@ -51,18 +52,18 @@ void dk_layout_clear(DkMsgLayout *lay);
 
 /* Builds layout for a parsed DkMdDoc (if doc != NULL) or plain streaming text. */
 void dk_layout_build(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
-                     const char *plain_text, size_t plain_len, int max_width);
+                     const char *plain_text, size_t plain_len, int max_width, uint32_t dpi);
 
 /* Paints visible lines/boxes intersecting [view_y0, view_y1] in screen coords. */
 void dk_layout_paint(DkGfx *g, const DkMsgLayout *lay,
                      const DkMdDoc *doc, const char *plain_text, size_t plain_len,
                      int origin_x, int origin_y, int view_y0, int view_y1,
-                     size_t sel_start, size_t sel_end, bool streaming_cursor);
+                     size_t sel_start, size_t sel_end, bool streaming_cursor, uint32_t dpi);
 
 /* Maps message-relative (rel_x, rel_y) to byte offset & optional link URL. */
 bool dk_layout_hit_test(DkGfx *g, const DkMsgLayout *lay,
                         const DkMdDoc *doc, const char *plain_text, size_t plain_len,
                         int rel_x, int rel_y,
-                        size_t *out_byte, const char **out_url, size_t *out_url_len);
+                        size_t *out_byte, const char **out_url, size_t *out_url_len, uint32_t dpi);
 
 #endif

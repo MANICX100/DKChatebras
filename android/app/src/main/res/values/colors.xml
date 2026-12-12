@@ -1,2 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><color name="brand">#5B4BDB</color><color name="surface">#FCF8FF</color></resources>
+<resources>
+    <color name="brand">#FF5B38</color>
+    <color name="surface">#080B0F</color>
+</resources>

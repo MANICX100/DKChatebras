@@ -945,6 +945,24 @@ DkMdDoc *dk_md_parse(const char *markdown) {
     free(lines);
     free(normalized);
 
+    /* Sort spans by start offset (nearly sorted already -> fast insertion sort)
+       and compute prefix_max_end for O(log S) span queries. */
+    for (size_t i = 1; i < r.span_count; i++) {
+        DkMdSpan key = r.spans[i];
+        size_t j = i;
+        while (j > 0 && r.spans[j - 1].start > key.start) {
+            r.spans[j] = r.spans[j - 1];
+            j--;
+        }
+        r.spans[j] = key;
+    }
+    uint32_t running_max_end = 0;
+    for (size_t i = 0; i < r.span_count; i++) {
+        if (r.spans[i].end > running_max_end)
+            running_max_end = r.spans[i].end;
+        r.spans[i].prefix_max_end = running_max_end;
+    }
+
     DkMdDoc *doc = calloc(1, sizeof(DkMdDoc));
     if (!doc) {
         dk_str_free(&r.text);
@@ -982,25 +1000,55 @@ void dk_md_free(DkMdDoc *doc) {
 }
 
 uint32_t dk_md_flags_at(const DkMdDoc *doc, size_t byte_offset) {
-    if (!doc)
+    if (!doc || doc->span_count == 0)
         return 0;
+    const DkMdSpan *spans = doc->spans;
+    size_t n = doc->span_count;
+    if (byte_offset < spans[0].start || byte_offset >= spans[n - 1].prefix_max_end)
+        return 0;
+
+    /* Upper bound: first index with start > byte_offset */
+    size_t lo = 0, hi = n;
+    while (lo < hi) {
+        size_t mid = lo + ((hi - lo) >> 1);
+        if (spans[mid].start <= byte_offset) lo = mid + 1;
+        else hi = mid;
+    }
+
     uint32_t flags = 0;
-    for (size_t i = 0; i < doc->span_count; i++) {
-        if (byte_offset >= doc->spans[i].start && byte_offset < doc->spans[i].end)
-            flags |= doc->spans[i].flags;
+    for (size_t i = lo; i > 0; i--) {
+        const DkMdSpan *sp = &spans[i - 1];
+        if (sp->prefix_max_end <= byte_offset)
+            break;
+        if (byte_offset < sp->end)
+            flags |= sp->flags;
     }
     return flags;
 }
 
 const char *dk_md_link_at(const DkMdDoc *doc, size_t byte_offset, size_t *out_len) {
-    if (!doc)
+    if (!doc || doc->span_count == 0)
         return NULL;
-    for (size_t i = 0; i < doc->span_count; i++) {
-        if ((doc->spans[i].flags & DK_SPAN_LINK) &&
-            byte_offset >= doc->spans[i].start && byte_offset < doc->spans[i].end) {
+    const DkMdSpan *spans = doc->spans;
+    size_t n = doc->span_count;
+    if (byte_offset < spans[0].start || byte_offset >= spans[n - 1].prefix_max_end)
+        return NULL;
+
+    size_t lo = 0, hi = n;
+    while (lo < hi) {
+        size_t mid = lo + ((hi - lo) >> 1);
+        if (spans[mid].start <= byte_offset) lo = mid + 1;
+        else hi = mid;
+    }
+
+    for (size_t i = lo; i > 0; i--) {
+        const DkMdSpan *sp = &spans[i - 1];
+        if (sp->prefix_max_end <= byte_offset)
+            break;
+        if ((sp->flags & DK_SPAN_LINK) && byte_offset < sp->end) {
             if (out_len)
-                *out_len = doc->spans[i].url_len;
-            return doc->urls + doc->spans[i].url_off;
+                *out_len = sp->url_len;
+            return doc->urls + sp->url_off;
         }
     }
     return NULL;

@@ -863,3 +863,21 @@ void dk_gfx_draw_text_ellipsize(DkGfx *g, int x, int baseline_y, int max_w,
     int drawn = dk_gfx_draw_text(g, x, baseline_y, style, size_px, color, s, (size_t)(p - s));
     dk_gfx_draw_text(g, x + drawn, baseline_y, style, size_px, color, "\xE2\x80\xA6", 3);
 }
+
+void dk_gfx_render_brand_icon(uint32_t *argb_pixels, int size) {
+    if (!argb_pixels || size <= 0) return;
+    memset(argb_pixels, 0, (size_t)size * (size_t)size * sizeof(uint32_t));
+    struct DkGfx tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    tmp.w = size;
+    tmp.h = size;
+    tmp.pixels = argb_pixels;
+    tmp.clip_stack[0] = (DkRect){ 0, 0, size, size };
+
+    int m = size >= 48 ? 2 : 1;
+    float rad = (float)size * (7.0f / 32.0f);
+    dk_gfx_fill_rrect(&tmp, m, m, size - 2 * m, size - 2 * m, rad, DK_RGB(12, 16, 21));
+    dk_gfx_stroke_rrect(&tmp, m, m, size - 2 * m, size - 2 * m, rad, DK_RGB(30, 38, 48));
+    int ip = (size * 6) / 32;
+    dk_gfx_draw_icon(&tmp, DK_ICON_BRAND, ip, ip, size - 2 * ip, DK_RGB(255, 91, 56));
+}

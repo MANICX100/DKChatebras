@@ -5,6 +5,7 @@ PREFIX   ?= /usr/local
 BUILD_DIR := build
 BIN       := $(BUILD_DIR)/dkchatebras
 TEST_BIN  := $(BUILD_DIR)/test_markdown
+BENCH_BIN := $(BUILD_DIR)/bench_markdown
 
 SRCS := \
 	src/main.c \
@@ -40,7 +41,7 @@ endif
 
 LIBS := $(PKG_LIBS) -lm -lpthread -ldl
 
-.PHONY: all release debug test test-asan install clean
+.PHONY: all release debug test test-asan bench install clean
 
 all: release
 
@@ -65,6 +66,12 @@ test: $(TEST_BIN)
 test-asan: | $(BUILD_DIR)
 	$(CC) $(COMMON_CFLAGS) -O0 -g3 -fsanitize=address,undefined $(CORE_SRCS) tests/test_markdown.c -o $(BUILD_DIR)/test_markdown_asan -fsanitize=address,undefined -lm -lpthread
 	./$(BUILD_DIR)/test_markdown_asan
+
+$(BENCH_BIN): src/str.c src/markdown.c src/gfx.c src/layout.c tests/bench_markdown.c | $(BUILD_DIR)
+	$(CC) $(COMMON_CFLAGS) $(RELEASE_CFLAGS) $(PKG_CFLAGS) src/str.c src/markdown.c src/gfx.c src/layout.c tests/bench_markdown.c -o $(BENCH_BIN) $(RELEASE_LDFLAGS) $(PKG_LIBS) -lm
+
+bench: $(BENCH_BIN)
+	./$(BENCH_BIN)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)

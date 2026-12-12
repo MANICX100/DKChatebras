@@ -2,472 +2,1645 @@ package ai.cerebras.dkchatebras;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
+import android.text.Editable;
 import android.text.InputType;
-import android.text.method.LinkMovementMethod;
+import android.text.SpannableStringBuilder;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.text.style.BackgroundColorSpan;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.inputmethod.EditorInfo;
-import android.window.OnBackInvokedDispatcher;
 import android.view.inputmethod.InputMethodManager;
-import android.content.Context;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
+import android.window.OnBackInvokedDispatcher;
 
-import java.text.DateFormat;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int SURFACE = Color.rgb(252, 248, 255);
-    private static final int SURFACE_CONTAINER = Color.rgb(242, 236, 247);
-    private static final int PRIMARY = Color.rgb(91, 75, 219);
-    private static final int PRIMARY_CONTAINER = Color.rgb(226, 222, 255);
-    private static final int ON_SURFACE = Color.rgb(35, 31, 40);
-    private static final int OUTLINE = Color.rgb(121, 116, 126);
-    private static final String DEFAULT_MODEL = "gpt-oss-120b";
-    private static final long STREAM_HAPTIC_INTERVAL_MS = 80;
+    // Color Palette (100% parity with Windows v5 & Linux v6)
+    private static final int COL_BG            = Color.rgb(8, 11, 15);
+    private static final int COL_SIDEBAR       = Color.rgb(12, 16, 21);
+    private static final int COL_TOPBAR        = Color.rgb(10, 14, 19);
+    private static final int COL_CARD          = Color.rgb(17, 22, 29);
+    private static final int COL_CARD_HOVER    = Color.rgb(23, 30, 39);
+    private static final int COL_USER_CARD     = Color.rgb(24, 20, 24);
+    private static final int COL_USER_BORDER   = Color.rgb(58, 37, 36);
+    private static final int COL_COMPOSER      = Color.rgb(15, 20, 27);
+    private static final int COL_INPUT_BG      = Color.rgb(10, 14, 19);
+    private static final int COL_BORDER        = Color.rgb(30, 38, 48);
+    private static final int COL_BORDER_SOFT   = Color.rgb(22, 28, 36);
+    private static final int COL_TEXT          = Color.rgb(241, 244, 247);
+    private static final int COL_TEXT_SUB      = Color.rgb(142, 154, 168);
+    private static final int COL_TEXT_DIM      = Color.rgb(92, 104, 118);
+    private static final int COL_ACCENT        = Color.rgb(255, 91, 56);
+    private static final int COL_SUCCESS       = Color.rgb(100, 215, 149);
+    private static final int COL_DANGER        = Color.rgb(224, 79, 79);
+    private static final int COL_SCRIM         = Color.argb(150, 0, 0, 0);
+    private static final int COL_ACTIVE_ROW    = Color.rgb(22, 29, 38);
+    private static final int COL_MENU_BG       = Color.rgb(18, 24, 32);
+    private static final int COL_MODAL_BG      = Color.rgb(16, 21, 28);
+    private static final int COL_TOAST_BG      = Color.rgb(25, 33, 44);
+    private static final int COL_SEND_DISABLED = Color.rgb(28, 35, 44);
+    private static final int COL_TRASH_DIM     = Color.rgb(56, 64, 74);
+
+    private static final int SIDEBAR_WIDTH_DP     = 268;
+    private static final int TOPBAR_HEIGHT_DP     = 54;
+    private static final int COLLAPSE_BREAKPT_DP  = 740;
+    private static final int MAX_CHAT_COL_DP      = 820;
+
     private static final String[] MODELS = {"gpt-oss-120b", "gemma-4-31b"};
+    private static final String[] STARTER_PROMPTS = {
+            "Compare quicksort vs mergesort in a concise Markdown table",
+            "Explain how C LTO and inlining speed up native binaries",
+            "Derive the monthly break-even formula cleanly with math",
+    };
+
+    private static final long STREAM_HAPTIC_INTERVAL_MS = 80;
+    private static final long STREAM_PAINT_INTERVAL_MS = 16;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final List<ConversationMeta> index = new ArrayList<>();
+    private final SimpleDateFormat timeFmt = new SimpleDateFormat("MMM d \u00B7 HH:mm", Locale.getDefault());
+
     private ConversationStore store;
     private SecureApiKey secureApiKey;
     private CerebrasClient client;
     private ConversationMeta current;
-    private List<Message> messages;
-    private boolean generating;
-    private boolean destroyed;
-    private long lastStreamHapticAt;
+    private List<Message> messages = new ArrayList<>();
 
+    private int modelIdx = 0;
+    private boolean generating = false;
+    private boolean destroyed = false;
+    private boolean hasApiKey = false;
+    private boolean sidebarCollapsed = true;
+    private boolean sidebarOpen = false;
+    private boolean autoScroll = true;
+    private boolean composerFocused = false;
+    private boolean keyPeek = false;
+    private boolean streamCaretVisible = true;
+    private long lastStreamHapticAt = 0;
+    private long lastStreamPaintAt = 0;
+    private boolean streamPaintPending = false;
+    private String pendingPrompt = null;
+
+    // Streaming UI state
+    private TextView activeStreamView = null;
+    private final StringBuilder activeStreamFiltered = new StringBuilder();
+
+    // Views
     private FrameLayout root;
-    private View scrim;
-    private LinearLayout drawer;
+    private LinearLayout shellRow;
+    private FrameLayout sidebarSlot;
+    private LinearLayout mainColumn;
+    private View drawerScrim;
+    private LinearLayout sidebarPanel;
     private LinearLayout historyList;
-    private LinearLayout messageList;
-    private ScrollView messageScroll;
-    private EditText composer;
-    private TextView sendButton;
-    private TextView modelButton;
+    private View footerStatusDot;
+    private TextView footerStatusTitle;
+    private TextView footerModelLabel;
+
+    // Topbar views
     private TextView titleView;
+    private LinearLayout modelPill;
+    private TextView modelPillText;
+    private View keyStatusDot;
+    private TextView keyPillLabel;
+    private IconView deleteChatIcon;
+    private FrameLayout deleteChatBtn;
+
+    // Chat & composer views
+    private ScrollView messageScroll;
+    private LinearLayout messageList;
+    private LinearLayout composerBox;
+    private EditText composer;
+    private FrameLayout sendBtn;
+    private IconView sendIcon;
+
+    // Overlays (Model menu, API Key modal, Toast pill)
+    private FrameLayout modelMenuOverlay;
+    private LinearLayout modelMenuCard;
+    private FrameLayout keyModalOverlay;
+    private EditText keyModalInput;
+    private IconView keyModalPeekIcon;
+    private TextView keyModalRemoveBtn;
+    private TextView toastPill;
+
+    private final Runnable hideToastRunnable = () -> {
+        if (toastPill != null) toastPill.setVisibility(View.GONE);
+    };
+
+    private final Runnable streamFlushRunnable = new Runnable() {
+        @Override public void run() {
+            streamPaintPending = false;
+            if (destroyed || !generating || activeStreamView == null) return;
+            paintStreamingView();
+            lastStreamPaintAt = SystemClock.uptimeMillis();
+        }
+    };
+
+    private final Runnable caretBlinkRunnable = new Runnable() {
+        @Override public void run() {
+            if (destroyed || !generating || activeStreamView == null) return;
+            streamCaretVisible = !streamCaretVisible;
+            paintStreamingView();
+            mainHandler.postDelayed(this, 530);
+        }
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(SURFACE);
-        getWindow().setNavigationBarColor(SURFACE);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        configureSystemBars();
+
         store = new ConversationStore(this);
         secureApiKey = new SecureApiKey(this);
         client = new CerebrasClient(executor);
+        hasApiKey = secureApiKey.exists();
+
+        int widthDp = Math.round(getResources().getDisplayMetrics().widthPixels / density());
+        sidebarCollapsed = widthDp < COLLAPSE_BREAKPT_DP;
+        sidebarOpen = !sidebarCollapsed;
+
         buildInterface();
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         }
+
         loadInitialData();
-        if (!secureApiKey.exists()) root.postDelayed(this::showApiKeyDialog, 350);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void configureSystemBars() {
+        getWindow().setStatusBarColor(COL_BG);
+        getWindow().setNavigationBarColor(COL_BG);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController ctrl = getWindow().getInsetsController();
+            if (ctrl != null) {
+                ctrl.setSystemBarsAppearance(0,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(0);
+        }
     }
 
     private void buildInterface() {
         root = new FrameLayout(this);
-        root.setBackgroundColor(SURFACE);
+        root.setBackgroundColor(COL_BG);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(0, insets.getSystemWindowInsetTop(), 0, insets.getSystemWindowInsetBottom());
+            int top, bottom, left, right;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.graphics.Insets sys = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+                top = sys.top;
+                bottom = sys.bottom;
+                left = sys.left;
+                right = sys.right;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+                left = insets.getSystemWindowInsetLeft();
+                right = insets.getSystemWindowInsetRight();
+            }
+            view.setPadding(left, top, right, bottom);
             return insets;
         });
         setContentView(root);
 
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        root.addView(content, match());
-        content.addView(buildToolbar(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(68)));
+        // Main horizontal shell: [docked sidebar slot (wide only)] [main column]
+        shellRow = new LinearLayout(this);
+        shellRow.setOrientation(LinearLayout.HORIZONTAL);
+        root.addView(shellRow, match());
 
+        sidebarSlot = new FrameLayout(this);
+        shellRow.addView(sidebarSlot, new LinearLayout.LayoutParams(
+                sidebarCollapsed ? 0 : dp(SIDEBAR_WIDTH_DP), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        mainColumn = new LinearLayout(this);
+        mainColumn.setOrientation(LinearLayout.VERTICAL);
+        mainColumn.setBackgroundColor(COL_BG);
+        shellRow.addView(mainColumn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
+        mainColumn.addView(buildTopbar(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(TOPBAR_HEIGHT_DP)));
+
+        // Chat viewport
         messageScroll = new ScrollView(this);
         messageScroll.setFillViewport(true);
         messageScroll.setClipToPadding(false);
-        messageScroll.setPadding(dp(12), dp(8), dp(12), dp(12));
+        messageScroll.setVerticalScrollBarEnabled(true);
+        messageScroll.setBackgroundColor(COL_BG);
+        messageScroll.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
+            View child = messageScroll.getChildAt(0);
+            if (child != null) {
+                int maxScroll = Math.max(0, child.getHeight() - messageScroll.getHeight());
+                autoScroll = (scrollY >= maxScroll - dp(12));
+            }
+        });
+
+        FrameLayout chatCenterWrap = new FrameLayout(this);
         messageList = new LinearLayout(this);
         messageList.setOrientation(LinearLayout.VERTICAL);
-        messageList.setGravity(Gravity.BOTTOM);
-        messageScroll.addView(messageList, matchWrap());
-        content.addView(messageScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        content.addView(buildComposer(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        messageList.setPadding(dp(12), dp(14), dp(12), dp(12));
+        FrameLayout.LayoutParams listLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL);
+        chatCenterWrap.addView(messageList, listLp);
+        messageScroll.addView(chatCenterWrap, matchWrapFrame());
+        mainColumn.addView(messageScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        scrim = new View(this);
-        scrim.setBackgroundColor(Color.argb(105, 20, 17, 25));
-        scrim.setVisibility(View.GONE);
-        scrim.setOnClickListener(view -> closeDrawer());
-        root.addView(scrim, match());
+        mainColumn.addView(buildComposerArea(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        drawer = buildDrawer();
-        drawer.setVisibility(View.INVISIBLE);
-        FrameLayout.LayoutParams drawerParams = new FrameLayout.LayoutParams(Math.min(dp(340), getResources().getDisplayMetrics().widthPixels * 86 / 100), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START);
-        root.addView(drawer, drawerParams);
+        // Scrim & Sidebar
+        drawerScrim = new View(this);
+        drawerScrim.setBackgroundColor(COL_SCRIM);
+        drawerScrim.setVisibility(View.GONE);
+        drawerScrim.setOnClickListener(v -> setSidebarOpen(false));
+        root.addView(drawerScrim, match());
+
+        sidebarPanel = buildSidebarPanel();
+        attachSidebarForCurrentMode();
+
+        // Model dropdown overlay
+        modelMenuOverlay = buildModelMenuOverlay();
+        root.addView(modelMenuOverlay, match());
+
+        // Floating toast pill (matching Windows/Linux paintToast)
+        toastPill = new TextView(this);
+        toastPill.setTextColor(COL_TEXT);
+        toastPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        toastPill.setPadding(dp(16), dp(8), dp(16), dp(8));
+        toastPill.setBackground(roundRect(COL_TOAST_BG, 17, COL_BORDER, 1));
+        toastPill.setVisibility(View.GONE);
+        toastPill.setElevation(dp(8));
+        FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        toastLp.topMargin = dp(TOPBAR_HEIGHT_DP + 12);
+        toastLp.leftMargin = dp(16);
+        toastLp.rightMargin = dp(16);
+        root.addView(toastPill, toastLp);
+
+        // API Key modal overlay
+        keyModalOverlay = buildKeyModalOverlay();
+        root.addView(keyModalOverlay, match());
+
+        updateHeaderControls();
+        updateSidebarFooter();
     }
 
-    private View buildToolbar() {
+    private View buildTopbar() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackgroundColor(COL_TOPBAR);
+
         LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(8), dp(8), dp(8), dp(8));
-        TextView menu = action("☰", 24, false);
-        menu.setContentDescription("Open conversation history");
-        menu.setOnClickListener(view -> openDrawer());
-        bar.addView(menu, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        bar.setPadding(dp(10), 0, dp(10), 0);
+
+        // Sidebar toggle
+        FrameLayout sbBtn = iconButton(IconView.Icon.SIDEBAR, COL_TEXT_SUB, 18, 36, "Toggle sidebar");
+        sbBtn.setOnClickListener(v -> setSidebarOpen(!sidebarOpen));
+        bar.addView(sbBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+
+        // Chat title
         titleView = new TextView(this);
-        titleView.setText(R.string.app_name);
-        titleView.setTextColor(ON_SURFACE);
-        titleView.setTextSize(21);
-        titleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        titleView.setText("DKChatebras");
+        titleView.setTextColor(COL_TEXT);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        titleView.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
         titleView.setSingleLine(true);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
         titleView.setPadding(dp(8), 0, dp(8), 0);
-        bar.addView(titleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        modelButton = action("gpt-oss", 12, true);
-        modelButton.setOnClickListener(view -> showModelDialog());
-        bar.addView(modelButton, new LinearLayout.LayoutParams(dp(92), dp(42)));
-        TextView key = action("Key", 13, true);
-        key.setContentDescription("Manage Cerebras API key");
-        key.setOnClickListener(view -> showApiKeyDialog());
-        LinearLayout.LayoutParams keyParams = new LinearLayout.LayoutParams(dp(56), dp(42)); keyParams.setMarginStart(dp(6));
-        bar.addView(key, keyParams);
-        return bar;
-    }
+        bar.addView(titleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-    private View buildComposer() {
-        LinearLayout panel = new LinearLayout(this);
-        panel.setGravity(Gravity.BOTTOM);
-        panel.setPadding(dp(12), dp(8), dp(12), dp(12));
-        panel.setBackgroundColor(SURFACE);
-        composer = new EditText(this);
-        composer.setHint("Message DKChatebras");
-        composer.setTextColor(ON_SURFACE);
-        composer.setHintTextColor(OUTLINE);
-        composer.setTextSize(16);
-        composer.setMinLines(1);
-        composer.setMaxLines(6);
-        composer.setPadding(dp(18), dp(12), dp(18), dp(12));
-        composer.setBackground(roundRect(Color.WHITE, 26, OUTLINE, 1));
-        composer.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        composer.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        composer.setOnEditorActionListener((view, action, event) -> {
-            if (action == EditorInfo.IME_ACTION_SEND) { sendMessage(); return true; }
-            return false;
+        boolean compactPhone = (getResources().getDisplayMetrics().widthPixels / density()) < 400f;
+
+        // Model selector pill
+        modelPill = new LinearLayout(this);
+        modelPill.setOrientation(LinearLayout.HORIZONTAL);
+        modelPill.setGravity(Gravity.CENTER_VERTICAL);
+        modelPill.setPadding(dp(compactPhone ? 8 : 10), 0, dp(compactPhone ? 6 : 8), 0);
+        modelPill.setBackground(roundRect(COL_CARD, 7, COL_BORDER, 1));
+        modelPill.setClickable(true);
+        modelPill.setFocusable(true);
+        modelPill.setContentDescription("Choose model");
+        modelPill.setOnClickListener(v -> {
+            if (!generating) toggleModelMenu();
         });
-        panel.addView(composer, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        sendButton = action("➤", 22, false);
-        sendButton.setContentDescription("Send message");
-        sendButton.setTextColor(Color.WHITE);
-        sendButton.setBackground(roundRect(PRIMARY, 26, PRIMARY, 0));
-        sendButton.setOnClickListener(view -> { if (generating) stopGeneration(); else sendMessage(); });
-        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(dp(52), dp(52)); sendParams.setMarginStart(dp(8));
-        panel.addView(sendButton, sendParams);
-        return panel;
+
+        modelPillText = new TextView(this);
+        modelPillText.setText(MODELS[modelIdx]);
+        modelPillText.setTextColor(COL_TEXT);
+        modelPillText.setTextSize(TypedValue.COMPLEX_UNIT_SP, compactPhone ? 11f : 12f);
+        modelPillText.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
+        modelPillText.setSingleLine(true);
+        modelPill.addView(modelPillText, wrap());
+
+        IconView chev = new IconView(this, IconView.Icon.CHEVRON_DOWN, COL_TEXT_SUB, dp(13));
+        LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(16), dp(16));
+        chevLp.setMarginStart(dp(4));
+        modelPill.addView(chev, chevLp);
+
+        LinearLayout.LayoutParams modLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+        bar.addView(modelPill, modLp);
+
+        // API Key pill with status dot
+        LinearLayout keyPill = new LinearLayout(this);
+        keyPill.setOrientation(LinearLayout.HORIZONTAL);
+        keyPill.setGravity(Gravity.CENTER_VERTICAL);
+        keyPill.setPadding(dp(compactPhone ? 8 : 10), 0, dp(compactPhone ? 8 : 10), 0);
+        keyPill.setBackground(roundRect(COL_CARD, 7, COL_BORDER, 1));
+        keyPill.setClickable(true);
+        keyPill.setFocusable(true);
+        keyPill.setContentDescription("Manage Cerebras API key");
+        keyPill.setOnClickListener(v -> openKeyModal());
+
+        keyStatusDot = new View(this);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
+        dotLp.setMarginEnd(dp(6));
+        keyPill.addView(keyStatusDot, dotLp);
+
+        keyPillLabel = new TextView(this);
+        keyPillLabel.setText(compactPhone ? "Key" : "API Key");
+        keyPillLabel.setTextColor(COL_TEXT);
+        keyPillLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, compactPhone ? 12f : 13f);
+        keyPillLabel.setSingleLine(true);
+        keyPill.addView(keyPillLabel, wrap());
+
+        LinearLayout.LayoutParams keyLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+        keyLp.setMarginStart(dp(6));
+        bar.addView(keyPill, keyLp);
+
+        // Delete current chat icon button
+        deleteChatBtn = new FrameLayout(this);
+        deleteChatBtn.setClickable(true);
+        deleteChatBtn.setFocusable(true);
+        deleteChatBtn.setContentDescription("Delete current chat");
+        deleteChatIcon = new IconView(this, IconView.Icon.TRASH, COL_TRASH_DIM, dp(18));
+        deleteChatBtn.addView(deleteChatIcon, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        deleteChatBtn.setOnClickListener(v -> {
+            if (current != null && !generating) deleteConversation(current);
+        });
+        LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(dp(34), dp(34));
+        delLp.setMarginStart(dp(4));
+        bar.addView(deleteChatBtn, delLp);
+
+        outer.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(COL_BORDER_SOFT);
+        outer.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+        return outer;
     }
 
-    private LinearLayout buildDrawer() {
+    private LinearLayout buildSidebarPanel() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.HORIZONTAL);
+        outer.setBackgroundColor(COL_SIDEBAR);
+        outer.setClickable(true);
+
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(16), dp(16), dp(16));
-        panel.setBackground(roundRect(Color.rgb(248, 243, 252), 0, Color.TRANSPARENT, 0));
-        LinearLayout heading = new LinearLayout(this); heading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = new TextView(this); name.setText(R.string.conversations); name.setTextColor(ON_SURFACE); name.setTextSize(24); name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        heading.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView add = action("＋", 26, false); add.setContentDescription("New conversation"); add.setOnClickListener(view -> newConversation());
-        heading.addView(add, new LinearLayout.LayoutParams(dp(50), dp(50)));
-        panel.addView(heading, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(62)));
-        ScrollView historyScroll = new ScrollView(this); historyScroll.setFillViewport(true);
-        historyList = new LinearLayout(this); historyList.setOrientation(LinearLayout.VERTICAL);
-        historyScroll.addView(historyList, matchWrap());
-        panel.addView(historyScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        TextView apiKey = action("Manage API key", 15, true); apiKey.setGravity(Gravity.CENTER_VERTICAL); apiKey.setPadding(dp(18), 0, dp(18), 0);
-        apiKey.setOnClickListener(view -> { closeDrawer(); showApiKeyDialog(); });
-        panel.addView(apiKey, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
-        return panel;
+
+        // Brand header (54dp)
+        LinearLayout brandRow = new LinearLayout(this);
+        brandRow.setOrientation(LinearLayout.HORIZONTAL);
+        brandRow.setGravity(Gravity.CENTER_VERTICAL);
+        brandRow.setPadding(dp(18), dp(14), dp(14), dp(10));
+        IconView brandIcon = new IconView(this, IconView.Icon.BRAND, COL_ACCENT, dp(22));
+        brandRow.addView(brandIcon, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        TextView brandName = new TextView(this);
+        brandName.setText("DKCHATEBRAS");
+        brandName.setTextColor(COL_TEXT);
+        brandName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        brandName.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+        LinearLayout.LayoutParams bnLp = wrap();
+        bnLp.setMarginStart(dp(8));
+        brandRow.addView(brandName, bnLp);
+        panel.addView(brandRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+
+        // New Chat button
+        LinearLayout newBtn = new LinearLayout(this);
+        newBtn.setOrientation(LinearLayout.HORIZONTAL);
+        newBtn.setGravity(Gravity.CENTER_VERTICAL);
+        newBtn.setPadding(dp(12), 0, dp(12), 0);
+        newBtn.setBackground(roundRect(COL_CARD, 9, COL_BORDER, 1));
+        newBtn.setClickable(true);
+        newBtn.setFocusable(true);
+        newBtn.setOnClickListener(v -> actionNewChat());
+        IconView plusIcon = new IconView(this, IconView.Icon.PLUS, COL_ACCENT, dp(18));
+        newBtn.addView(plusIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView newLbl = new TextView(this);
+        newLbl.setText("New Chat");
+        newLbl.setTextColor(COL_TEXT);
+        newLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        newLbl.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+        LinearLayout.LayoutParams nlLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        nlLp.setMarginStart(dp(8));
+        newBtn.addView(newLbl, nlLp);
+
+        LinearLayout.LayoutParams nbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        nbLp.setMargins(dp(14), dp(4), dp(14), dp(14));
+        panel.addView(newBtn, nbLp);
+
+        // History heading
+        TextView convHdr = new TextView(this);
+        convHdr.setText("CONVERSATIONS");
+        convHdr.setTextColor(COL_TEXT_DIM);
+        convHdr.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+        convHdr.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+        convHdr.setLetterSpacing(0.06f);
+        convHdr.setPadding(dp(20), dp(4), dp(14), dp(8));
+        panel.addView(convHdr, matchWrap());
+
+        // History list scroll
+        ScrollView histScroll = new ScrollView(this);
+        histScroll.setFillViewport(true);
+        historyList = new LinearLayout(this);
+        historyList.setOrientation(LinearLayout.VERTICAL);
+        historyList.setPadding(dp(10), 0, dp(10), dp(8));
+        histScroll.addView(historyList, matchWrapFrame());
+        panel.addView(histScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Sidebar footer (status dot + Cerebras Ready / API Key Needed + model)
+        View footDiv = new View(this);
+        footDiv.setBackgroundColor(COL_BORDER_SOFT);
+        LinearLayout.LayoutParams fdLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+        fdLp.setMargins(dp(14), 0, dp(14), 0);
+        panel.addView(footDiv, fdLp);
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setPadding(dp(20), dp(8), dp(14), dp(8));
+        footer.setClickable(true);
+        footer.setFocusable(true);
+        footer.setOnClickListener(v -> {
+            if (sidebarCollapsed) setSidebarOpen(false);
+            openKeyModal();
+        });
+
+        footerStatusDot = new View(this);
+        LinearLayout.LayoutParams fdotLp = new LinearLayout.LayoutParams(dp(8), dp(8));
+        fdotLp.setMarginEnd(dp(10));
+        footer.addView(footerStatusDot, fdotLp);
+
+        LinearLayout footText = new LinearLayout(this);
+        footText.setOrientation(LinearLayout.VERTICAL);
+        footerStatusTitle = new TextView(this);
+        footerStatusTitle.setTextColor(COL_TEXT);
+        footerStatusTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        footerStatusTitle.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+        footText.addView(footerStatusTitle, matchWrap());
+
+        footerModelLabel = new TextView(this);
+        footerModelLabel.setTextColor(COL_TEXT_DIM);
+        footerModelLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+        footerModelLabel.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
+        footText.addView(footerModelLabel, matchWrap());
+
+        footer.addView(footText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        panel.addView(footer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)));
+
+        outer.addView(panel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
+        View rightBorder = new View(this);
+        rightBorder.setBackgroundColor(COL_BORDER_SOFT);
+        outer.addView(rightBorder, new LinearLayout.LayoutParams(Math.max(1, dp(1)), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        return outer;
+    }
+
+    private void attachSidebarForCurrentMode() {
+        ViewGroup parent = (ViewGroup) sidebarPanel.getParent();
+        if (parent != null) parent.removeView(sidebarPanel);
+
+        int sbPx = Math.min(dp(SIDEBAR_WIDTH_DP), getResources().getDisplayMetrics().widthPixels * 82 / 100);
+        if (sidebarCollapsed) {
+            sidebarSlot.getLayoutParams().width = 0;
+            sidebarSlot.requestLayout();
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(sbPx, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START);
+            int idx = root.indexOfChild(drawerScrim) + 1;
+            root.addView(sidebarPanel, idx, lp);
+            sidebarPanel.setElevation(dp(12));
+            sidebarPanel.setVisibility(sidebarOpen ? View.VISIBLE : View.INVISIBLE);
+            sidebarPanel.setTranslationX(sidebarOpen ? 0f : -sbPx);
+            drawerScrim.setVisibility(sidebarOpen ? View.VISIBLE : View.GONE);
+        } else {
+            drawerScrim.setVisibility(View.GONE);
+            sidebarPanel.setElevation(0f);
+            sidebarPanel.setTranslationX(0f);
+            sidebarPanel.setVisibility(View.VISIBLE);
+            sidebarSlot.addView(sidebarPanel, match());
+            sidebarSlot.getLayoutParams().width = sidebarOpen ? dp(SIDEBAR_WIDTH_DP) : 0;
+            sidebarSlot.requestLayout();
+        }
+    }
+
+    private void setSidebarOpen(boolean open) {
+        if (sidebarOpen == open && (!sidebarCollapsed || (sidebarPanel.getVisibility() == View.VISIBLE) == open)) return;
+        sidebarOpen = open;
+        if (sidebarCollapsed) {
+            int width = sidebarPanel.getWidth() > 0 ? sidebarPanel.getWidth() : dp(SIDEBAR_WIDTH_DP);
+            if (open) {
+                refreshHistory();
+                sidebarPanel.setTranslationX(-width);
+                sidebarPanel.setVisibility(View.VISIBLE);
+                drawerScrim.setAlpha(0f);
+                drawerScrim.setVisibility(View.VISIBLE);
+                drawerScrim.animate().alpha(1f).setDuration(160).start();
+                sidebarPanel.animate().translationX(0f).setDuration(160).start();
+            } else {
+                drawerScrim.animate().alpha(0f).setDuration(140).start();
+                sidebarPanel.animate().translationX(-width).setDuration(140).withEndAction(() -> {
+                    if (!sidebarOpen && sidebarCollapsed) {
+                        sidebarPanel.setVisibility(View.INVISIBLE);
+                        drawerScrim.setVisibility(View.GONE);
+                    }
+                }).start();
+            }
+        } else {
+            sidebarSlot.getLayoutParams().width = open ? dp(SIDEBAR_WIDTH_DP) : 0;
+            sidebarSlot.requestLayout();
+        }
+    }
+
+    private View buildComposerArea() {
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.setBackgroundColor(COL_BG);
+        wrap.setPadding(dp(12), dp(6), dp(12), dp(12));
+
+        composerBox = new LinearLayout(this);
+        composerBox.setOrientation(LinearLayout.HORIZONTAL);
+        composerBox.setGravity(Gravity.BOTTOM);
+        composerBox.setPadding(dp(14), dp(8), dp(8), dp(8));
+        composerBox.setBackground(roundRect(COL_COMPOSER, 14, COL_BORDER, 1));
+
+        composer = new EditText(this);
+        composer.setHint("Message DKChatebras...");
+        composer.setTextColor(COL_TEXT);
+        composer.setHintTextColor(COL_TEXT_DIM);
+        composer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        composer.setMinLines(1);
+        composer.setMaxLines(5);
+        composer.setBackground(null);
+        composer.setPadding(dp(2), dp(6), dp(8), dp(6));
+        composer.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        composer.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        composer.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEND) {
+                beginSendPrompt(composer.getText().toString());
+                return true;
+            }
+            return false;
+        });
+        composer.setOnFocusChangeListener((v, hasFocus) -> {
+            composerFocused = hasFocus;
+            updateComposerChrome();
+        });
+        composer.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) { updateComposerChrome(); }
+        });
+
+        LinearLayout.LayoutParams edLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        edLp.gravity = Gravity.CENTER_VERTICAL;
+        composerBox.addView(composer, edLp);
+
+        sendBtn = new FrameLayout(this);
+        sendBtn.setClickable(true);
+        sendBtn.setFocusable(true);
+        sendBtn.setContentDescription("Send message");
+        sendIcon = new IconView(this, IconView.Icon.SEND, COL_TEXT_DIM, dp(18));
+        sendBtn.addView(sendIcon, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        sendBtn.setOnClickListener(v -> {
+            if (generating) actionStopGeneration();
+            else beginSendPrompt(composer.getText().toString());
+        });
+        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        sbLp.setMarginStart(dp(6));
+        composerBox.addView(sendBtn, sbLp);
+
+        int maxW = Math.min(dp(MAX_CHAT_COL_DP), getResources().getDisplayMetrics().widthPixels - dp(24));
+        FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(
+                sidebarCollapsed ? ViewGroup.LayoutParams.MATCH_PARENT : maxW,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL);
+        wrap.addView(composerBox, boxLp);
+
+        updateComposerChrome();
+        return wrap;
+    }
+
+    private FrameLayout buildModelMenuOverlay() {
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setVisibility(View.GONE);
+        overlay.setClickable(true);
+        overlay.setOnClickListener(v -> closeModelMenu());
+
+        modelMenuCard = new LinearLayout(this);
+        modelMenuCard.setOrientation(LinearLayout.VERTICAL);
+        modelMenuCard.setPadding(dp(6), dp(6), dp(6), dp(6));
+        modelMenuCard.setBackground(roundRect(COL_MENU_BG, 10, COL_BORDER, 1));
+        modelMenuCard.setElevation(dp(12));
+        modelMenuCard.setClickable(true);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(196), ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        lp.topMargin = dp(TOPBAR_HEIGHT_DP + 6);
+        lp.rightMargin = dp(52);
+        overlay.addView(modelMenuCard, lp);
+        return overlay;
+    }
+
+    private void toggleModelMenu() {
+        if (modelMenuOverlay.getVisibility() == View.VISIBLE) {
+            closeModelMenu();
+        } else {
+            rebuildModelMenuItems();
+            modelMenuOverlay.setVisibility(View.VISIBLE);
+            modelPill.setBackground(roundRect(COL_CARD_HOVER, 7, COL_ACCENT, 1));
+        }
+    }
+
+    private void closeModelMenu() {
+        if (modelMenuOverlay.getVisibility() != View.VISIBLE) return;
+        modelMenuOverlay.setVisibility(View.GONE);
+        modelPill.setBackground(roundRect(COL_CARD, 7, COL_BORDER, 1));
+    }
+
+    private void rebuildModelMenuItems() {
+        modelMenuCard.removeAllViews();
+        for (int i = 0; i < MODELS.length; i++) {
+            final int idx = i;
+            boolean sel = (i == modelIdx);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(8), dp(10), dp(8));
+            if (sel) row.setBackground(roundRect(Color.rgb(24, 31, 41), 6, Color.TRANSPARENT, 0));
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setOnClickListener(v -> {
+                modelIdx = idx;
+                if (current != null && !generating) {
+                    current.model = MODELS[idx];
+                    current.updatedAt = System.currentTimeMillis();
+                    saveCurrent();
+                }
+                closeModelMenu();
+                updateHeaderControls();
+                updateSidebarFooter();
+            });
+
+            TextView tv = new TextView(this);
+            tv.setText(MODELS[i]);
+            tv.setTextColor(sel ? COL_TEXT : COL_TEXT_SUB);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            tv.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
+            row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            if (sel) {
+                IconView chk = new IconView(this, IconView.Icon.CHECK, COL_ACCENT, dp(14));
+                row.addView(chk, new LinearLayout.LayoutParams(dp(16), dp(16)));
+            }
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
+            if (i > 0) lp.topMargin = dp(2);
+            modelMenuCard.addView(row, lp);
+        }
+    }
+
+    private FrameLayout buildKeyModalOverlay() {
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(COL_SCRIM);
+        overlay.setVisibility(View.GONE);
+        overlay.setClickable(true);
+        overlay.setElevation(dp(16));
+        overlay.setOnClickListener(v -> closeKeyModal());
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(22), dp(20), dp(22), dp(18));
+        card.setBackground(roundRect(COL_MODAL_BG, 14, COL_BORDER, 1));
+        card.setClickable(true);
+
+        // Header: Key icon + "Connect to Cerebras"
+        LinearLayout hdr = new LinearLayout(this);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        IconView keyIcon = new IconView(this, IconView.Icon.KEY, COL_ACCENT, dp(20));
+        hdr.addView(keyIcon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView hdrTitle = new TextView(this);
+        hdrTitle.setText("Connect to Cerebras");
+        hdrTitle.setTextColor(COL_TEXT);
+        hdrTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+        hdrTitle.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+        LinearLayout.LayoutParams htLp = wrap();
+        htLp.setMarginStart(dp(10));
+        hdr.addView(hdrTitle, htLp);
+        card.addView(hdr, matchWrap());
+
+        // Description
+        TextView desc = new TextView(this);
+        desc.setText("Stored encrypted with Android Keystore (AES-GCM).\nSent directly to api.cerebras.ai and nowhere else.");
+        desc.setTextColor(COL_TEXT_SUB);
+        desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        desc.setLineSpacing(dp(2), 1.0f);
+        LinearLayout.LayoutParams descLp = matchWrap();
+        descLp.topMargin = dp(10);
+        descLp.bottomMargin = dp(14);
+        card.addView(desc, descLp);
+
+        // Input box + eye peek toggle
+        LinearLayout inputRow = new LinearLayout(this);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+        inputRow.setPadding(dp(12), dp(4), dp(4), dp(4));
+        inputRow.setBackground(roundRect(COL_INPUT_BG, 8, COL_ACCENT, 1));
+
+        keyModalInput = new EditText(this);
+        keyModalInput.setTextColor(COL_TEXT);
+        keyModalInput.setHintTextColor(COL_TEXT_DIM);
+        keyModalInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        keyModalInput.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
+        keyModalInput.setSingleLine(true);
+        keyModalInput.setBackground(null);
+        keyModalInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        keyModalInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        keyModalInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                actionSaveKey();
+                return true;
+            }
+            return false;
+        });
+        inputRow.addView(keyModalInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        FrameLayout peekBtn = new FrameLayout(this);
+        peekBtn.setClickable(true);
+        peekBtn.setFocusable(true);
+        peekBtn.setContentDescription("Toggle API key visibility");
+        keyModalPeekIcon = new IconView(this, IconView.Icon.EYE, COL_TEXT_SUB, dp(18));
+        peekBtn.addView(keyModalPeekIcon, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        peekBtn.setOnClickListener(v -> {
+            keyPeek = !keyPeek;
+            int sel = keyModalInput.getSelectionEnd();
+            keyModalInput.setInputType(InputType.TYPE_CLASS_TEXT |
+                    (keyPeek ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+            keyModalInput.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
+            if (sel >= 0) keyModalInput.setSelection(Math.min(sel, keyModalInput.getText().length()));
+            keyModalPeekIcon.setColor(keyPeek ? COL_ACCENT : COL_TEXT_SUB);
+        });
+        inputRow.addView(peekBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        card.addView(inputRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+
+        // Action row: [Remove] ... [Cancel] [Save Key]
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams actLp = matchWrap();
+        actLp.topMargin = dp(18);
+
+        keyModalRemoveBtn = modalButton("Remove", COL_DANGER, COL_CARD, COL_BORDER, false);
+        keyModalRemoveBtn.setOnClickListener(v -> actionClearKey());
+        actions.addView(keyModalRemoveBtn, new LinearLayout.LayoutParams(dp(86), dp(36)));
+
+        View spacer = new View(this);
+        actions.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        TextView cancelBtn = modalButton("Cancel", COL_TEXT_SUB, COL_CARD, COL_BORDER, false);
+        cancelBtn.setOnClickListener(v -> closeKeyModal());
+        actions.addView(cancelBtn, new LinearLayout.LayoutParams(dp(78), dp(36)));
+
+        TextView saveBtn = modalButton("Save Key", Color.WHITE, COL_ACCENT, Color.TRANSPARENT, true);
+        saveBtn.setOnClickListener(v -> actionSaveKey());
+        LinearLayout.LayoutParams savLp = new LinearLayout.LayoutParams(dp(92), dp(36));
+        savLp.setMarginStart(dp(8));
+        actions.addView(saveBtn, savLp);
+
+        card.addView(actions, actLp);
+
+        int modalW = Math.min(dp(440), getResources().getDisplayMetrics().widthPixels - dp(32));
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(modalW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        overlay.addView(card, cardLp);
+        return overlay;
+    }
+
+    private TextView modalButton(String label, int textColor, int bgColor, int strokeColor, boolean bold) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(textColor);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        tv.setTypeface(Typeface.SANS_SERIF, bold ? Typeface.BOLD : Typeface.NORMAL);
+        tv.setGravity(Gravity.CENTER);
+        tv.setBackground(roundRect(bgColor, 8, strokeColor, strokeColor == Color.TRANSPARENT ? 0 : 1));
+        tv.setClickable(true);
+        tv.setFocusable(true);
+        return tv;
+    }
+
+    private void openKeyModal() {
+        closeModelMenu();
+        keyPeek = false;
+        keyModalInput.setText("");
+        keyModalInput.setHint(hasApiKey ? "Enter new key to replace saved key..." : "csk-...");
+        keyModalInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        keyModalInput.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
+        keyModalPeekIcon.setColor(COL_TEXT_SUB);
+        keyModalRemoveBtn.setVisibility(hasApiKey ? View.VISIBLE : View.INVISIBLE);
+        keyModalOverlay.setVisibility(View.VISIBLE);
+        keyModalInput.requestFocus();
+    }
+
+    private void closeKeyModal() {
+        if (keyModalOverlay.getVisibility() != View.VISIBLE) return;
+        keyModalInput.setText("");
+        hideKeyboard(keyModalInput);
+        keyModalOverlay.setVisibility(View.GONE);
+    }
+
+    private void actionSaveKey() {
+        String value = keyModalInput.getText().toString().trim();
+        if (value.isEmpty()) {
+            showToast("Enter an API key first");
+            return;
+        }
+        try {
+            secureApiKey.save(value);
+            hasApiKey = true;
+            closeKeyModal();
+            updateHeaderControls();
+            updateSidebarFooter();
+            showToast("API key saved (Android Keystore)");
+            if (pendingPrompt != null) {
+                String p = pendingPrompt;
+                pendingPrompt = null;
+                beginSendPrompt(p);
+            }
+        } catch (Exception error) {
+            showToast("Could not save API key: " + error.getMessage());
+        }
+    }
+
+    private void actionClearKey() {
+        if (generating) actionStopGeneration();
+        try {
+            secureApiKey.remove();
+            hasApiKey = false;
+            closeKeyModal();
+            updateHeaderControls();
+            updateSidebarFooter();
+            showToast("API key removed");
+        } catch (Exception error) {
+            showToast("Could not remove API key: " + error.getMessage());
+        }
     }
 
     private void loadInitialData() {
-        setLoadingState("Loading conversations…");
         executor.execute(() -> {
             try {
                 List<ConversationMeta> loaded = store.loadIndex();
-                ConversationMeta selected;
-                if (loaded.isEmpty()) selected = store.create(loaded, DEFAULT_MODEL); else selected = loaded.get(0);
-                List<Message> selectedMessages = store.loadConversation(selected.id);
                 runOnUiThread(() -> {
-                    index.clear(); index.addAll(loaded); current = selected; messages = selectedMessages;
-                    refreshHistory(); renderMessages(); updateHeader();
+                    if (destroyed) return;
+                    index.clear();
+                    index.addAll(loaded);
+                    current = null;
+                    messages = new ArrayList<>();
+                    refreshHistory();
+                    renderMessages();
+                    updateHeaderControls();
+                    updateSidebarFooter();
                 });
-            } catch (Exception error) { runOnUiThread(() -> showFatalStorageError(error)); }
+            } catch (Exception error) {
+                reportStorageError(error);
+            }
         });
     }
 
-    private void newConversation() {
-        if (generating) { toast("Stop generation before changing conversations"); return; }
-        closeDrawer();
-        String model = current == null ? DEFAULT_MODEL : current.model;
-        executor.execute(() -> {
-            try {
-                ConversationMeta created = store.create(index, model);
-                runOnUiThread(() -> { current = created; messages = new ArrayList<>(); refreshHistory(); renderMessages(); updateHeader(); composer.requestFocus(); });
-            } catch (Exception error) { reportStorageError(error); }
-        });
+    private void actionNewChat() {
+        if (generating) {
+            showToast("Stop the current response before starting a new chat");
+            return;
+        }
+        closeModelMenu();
+        if (sidebarCollapsed) setSidebarOpen(false);
+        current = null;
+        messages = new ArrayList<>();
+        refreshHistory();
+        renderMessages();
+        updateHeaderControls();
+        composer.requestFocus();
     }
 
     private void selectConversation(ConversationMeta selected) {
-        if (selected == current) { closeDrawer(); return; }
-        if (generating) { toast("Stop generation before changing conversations"); return; }
-        closeDrawer(); setLoadingState("Loading conversation…");
+        if (selected == current) {
+            if (sidebarCollapsed) setSidebarOpen(false);
+            return;
+        }
+        if (generating) {
+            showToast("Stop the current response before switching chats");
+            return;
+        }
+        if (sidebarCollapsed) setSidebarOpen(false);
         executor.execute(() -> {
             try {
                 List<Message> loaded = store.loadConversation(selected.id);
-                runOnUiThread(() -> { current = selected; messages = loaded; renderMessages(); refreshHistory(); updateHeader(); });
-            } catch (Exception error) { reportStorageError(error); }
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    current = selected;
+                    modelIdx = findModelIndex(selected.model);
+                    messages = loaded;
+                    autoScroll = true;
+                    refreshHistory();
+                    renderMessages();
+                    updateHeaderControls();
+                    updateSidebarFooter();
+                });
+            } catch (Exception error) {
+                reportStorageError(error);
+            }
         });
-    }
-
-    private void confirmDelete(ConversationMeta meta) {
-        if (generating) { toast("Stop generation before deleting conversations"); return; }
-        new AlertDialog.Builder(this).setTitle("Delete conversation?").setMessage("This permanently removes “" + meta.title + "”.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Delete", (dialog, which) -> deleteConversation(meta)).show();
     }
 
     private void deleteConversation(ConversationMeta meta) {
+        if (generating) return;
         executor.execute(() -> {
             try {
                 store.delete(index, meta);
-                ConversationMeta replacement = current;
-                List<Message> replacementMessages = messages;
-                if (meta == current) {
-                    if (index.isEmpty()) replacement = store.create(index, DEFAULT_MODEL); else replacement = index.get(0);
-                    replacementMessages = store.loadConversation(replacement.id);
-                }
-                ConversationMeta finalReplacement = replacement; List<Message> finalMessages = replacementMessages;
-                runOnUiThread(() -> { current = finalReplacement; messages = finalMessages; refreshHistory(); renderMessages(); updateHeader(); });
-            } catch (Exception error) { reportStorageError(error); }
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    if (meta == current) {
+                        current = null;
+                        messages = new ArrayList<>();
+                        renderMessages();
+                    }
+                    refreshHistory();
+                    updateHeaderControls();
+                    showToast("Chat deleted");
+                });
+            } catch (Exception error) {
+                reportStorageError(error);
+            }
         });
     }
 
-    private void sendMessage() {
-        if (generating || current == null || messages == null) return;
-        String prompt = composer.getText().toString().trim(); if (prompt.isEmpty()) return;
+    private void beginSendPrompt(String raw) {
+        if (generating || raw == null) return;
+        String prompt = raw.trim();
+        if (prompt.isEmpty()) return;
+
         final String key;
-        try { key = secureApiKey.read(); }
-        catch (Exception error) { toast(error.getMessage()); showApiKeyDialog(); return; }
-        if (key == null || key.isEmpty()) { showApiKeyDialog(); return; }
+        try {
+            key = secureApiKey.read();
+        } catch (Exception error) {
+            showToast(error.getMessage());
+            pendingPrompt = prompt;
+            openKeyModal();
+            return;
+        }
+        if (key == null || key.isEmpty()) {
+            pendingPrompt = prompt;
+            openKeyModal();
+            showToast("Add your Cerebras API key, then send again");
+            return;
+        }
+
         composer.setText("");
-        ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(composer.getWindowToken(), 0);
-        Message user = new Message("user", prompt); Message assistant = new Message("assistant", "");
-        messages.add(user);
-        if (messages.size() == 1) current.title = titleFrom(prompt);
-        current.updatedAt = System.currentTimeMillis();
+        hideKeyboard(composer);
+
+        String model = MODELS[modelIdx];
+        if (current == null) {
+            current = new ConversationMeta(
+                    java.util.UUID.randomUUID().toString(),
+                    titleFrom(prompt),
+                    model,
+                    System.currentTimeMillis());
+            index.add(0, current);
+            messages = new ArrayList<>();
+        } else {
+            if (messages.isEmpty()) current.title = titleFrom(prompt);
+            current.model = model;
+            current.updatedAt = System.currentTimeMillis();
+            index.remove(current);
+            index.add(0, current);
+        }
+
+        Message userMsg = new Message("user", prompt);
+        Message assistantMsg = new Message("assistant", "");
+        messages.add(userMsg);
         saveCurrent();
-        messages.add(assistant);
-        renderMessages(); refreshHistory(); setGenerating(true);
-        ConversationMeta generationConversation = current;
-        List<Message> requestMessages = new ArrayList<>(messages.subList(0, messages.size() - 1));
-        TextView streamingView = (TextView) messageList.getChildAt(messageList.getChildCount() - 1).findViewWithTag("message");
-        client.stream(key, current.model, requestMessages, new CerebrasClient.Listener() {
-            @Override public void onDelta(String text) { runOnUiThread(() -> {
-                if (destroyed || current != generationConversation || !generating) return;
-                assistant.content += text;
-                streamingView.setText(assistant.content);
-                performStreamHaptic(streamingView);
-                scrollToBottom();
-            }); }
-            @Override public void onComplete() { runOnUiThread(() -> finishGeneration(generationConversation, assistant, streamingView, null)); }
-            @Override public void onError(String error) { runOnUiThread(() -> finishGeneration(generationConversation, assistant, streamingView, error)); }
+        messages.add(assistantMsg);
+
+        autoScroll = true;
+        activeStreamFiltered.setLength(0);
+        streamCaretVisible = true;
+        setGenerating(true);
+
+        if (messageList.getChildCount() > 0 && "empty".equals(messageList.getTag())) {
+            messageList.removeAllViews();
+            messageList.setTag(null);
+        }
+        messageList.addView(buildMessageCard(userMsg, false));
+        View assistantCard = buildMessageCard(assistantMsg, true);
+        messageList.addView(assistantCard);
+        activeStreamView = assistantCard.findViewWithTag("stream_text");
+        final LinearLayout assistantBody = assistantCard.findViewWithTag("msg_body");
+
+        refreshHistory();
+        updateHeaderControls();
+        scrollToBottomIfAuto();
+        mainHandler.removeCallbacks(caretBlinkRunnable);
+        mainHandler.postDelayed(caretBlinkRunnable, 530);
+
+        final ConversationMeta genChat = current;
+        final List<Message> requestMessages = new ArrayList<>(messages.subList(0, messages.size() - 1));
+
+        client.stream(key, model, requestMessages, new CerebrasClient.Listener() {
+            @Override public void onDelta(String text) {
+                final String filtered = NativeMarkdown.filterStreamText(text);
+                runOnUiThread(() -> {
+                    if (destroyed || current != genChat || !generating) return;
+                    assistantMsg.content += text;
+                    activeStreamFiltered.append(filtered);
+                    scheduleStreamPaint();
+                    if (activeStreamView != null) performStreamHaptic(activeStreamView);
+                });
+            }
+
+            @Override public void onComplete() {
+                runOnUiThread(() -> finishGeneration(genChat, assistantMsg, assistantBody, null));
+            }
+
+            @Override public void onError(String error) {
+                runOnUiThread(() -> finishGeneration(genChat, assistantMsg, assistantBody, error));
+            }
         });
     }
 
-    private void finishGeneration(ConversationMeta conversation, Message assistant, TextView view, String error) {
-        if (destroyed || current != conversation || !generating) return;
-        if (error != null) {
-            if (assistant.content.isEmpty()) assistant.content = "Request failed: " + error;
-            toast(error);
-        } else if (assistant.content.isEmpty()) assistant.content = "Generation stopped.";
-        applyMarkdownAsync(view, assistant.content);
-        conversation.updatedAt = System.currentTimeMillis();
-        setGenerating(false); refreshHistory(); saveCurrent(); scrollToBottom();
-    }
-
-    private void stopGeneration() { if (generating) { client.stop(); sendButton.setText("…"); sendButton.setContentDescription("Stopping generation"); } }
-
-    private void performStreamHaptic(View streamingView) {
+    private void scheduleStreamPaint() {
         long now = SystemClock.uptimeMillis();
-        if (!streamingView.isAttachedToWindow() || now - lastStreamHapticAt < STREAM_HAPTIC_INTERVAL_MS) return;
-        lastStreamHapticAt = now;
-        streamingView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        if (now - lastStreamPaintAt >= STREAM_PAINT_INTERVAL_MS) {
+            mainHandler.removeCallbacks(streamFlushRunnable);
+            streamPaintPending = false;
+            paintStreamingView();
+            lastStreamPaintAt = now;
+        } else if (!streamPaintPending) {
+            streamPaintPending = true;
+            mainHandler.postDelayed(streamFlushRunnable, STREAM_PAINT_INTERVAL_MS - (now - lastStreamPaintAt));
+        }
     }
 
-    private void applyMarkdownAsync(TextView view, String content) {
+    private void paintStreamingView() {
+        if (activeStreamView == null) return;
+        SpannableStringBuilder sb = new SpannableStringBuilder(activeStreamFiltered);
+        if (generating && streamCaretVisible) {
+            int s = sb.length();
+            sb.append(" ");
+            sb.setSpan(new BackgroundColorSpan(COL_ACCENT), s, s + 1, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        activeStreamView.setText(sb);
+        scrollToBottomIfAuto();
+    }
+
+    private void finishGeneration(ConversationMeta chat, Message assistant, LinearLayout bodyContainer, String error) {
+        if (destroyed || current != chat || !generating) return;
+        mainHandler.removeCallbacks(streamFlushRunnable);
+        mainHandler.removeCallbacks(caretBlinkRunnable);
+        streamPaintPending = false;
+
+        boolean hadContent = !assistant.content.isEmpty();
+        if (!hadContent) {
+            if (error != null && !error.isEmpty()) assistant.content = error;
+            else assistant.content = "Generation stopped.";
+        }
+        if (error != null && !error.isEmpty()) showToast(error);
+
+        activeStreamView = null;
+        setGenerating(false);
+
+        final String finalContent = assistant.content;
         executor.execute(() -> {
-            CharSequence rendered = MarkdownRenderer.render(content);
+            NativeMarkdown.Doc doc = MarkdownRenderer.parse(finalContent);
             runOnUiThread(() -> {
-                if (destroyed || !view.isAttachedToWindow()) return;
-                view.setText(rendered);
-                view.setMovementMethod(LinkMovementMethod.getInstance());
+                if (destroyed || bodyContainer == null || !bodyContainer.isAttachedToWindow()) return;
+                MarkdownRenderer.populate(MainActivity.this, bodyContainer, doc, finalContent);
+                scrollToBottomIfAuto();
             });
         });
+
+        chat.updatedAt = System.currentTimeMillis();
+        if (hadContent) saveCurrent();
+        refreshHistory();
+        updateHeaderControls();
+    }
+
+    private void actionStopGeneration() {
+        if (!generating) return;
+        client.stop();
+    }
+
+    private void performStreamHaptic(View v) {
+        long now = SystemClock.uptimeMillis();
+        if (!v.isAttachedToWindow() || now - lastStreamHapticAt < STREAM_HAPTIC_INTERVAL_MS) return;
+        lastStreamHapticAt = now;
+        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
     }
 
     private void saveCurrent() {
-        ConversationMeta meta = current; List<Message> snapshot = new ArrayList<>();
-        for (Message message : messages) snapshot.add(new Message(message.role, message.content, message.createdAt));
-        List<ConversationMeta> indexSnapshot = new ArrayList<>(index);
-        executor.execute(() -> { try { store.saveConversation(meta, snapshot); store.saveIndex(indexSnapshot); } catch (Exception error) { reportStorageError(error); } });
+        if (current == null) return;
+        final ConversationMeta meta = current;
+        final List<Message> snapshot = new ArrayList<>(messages.size());
+        for (Message m : messages) snapshot.add(new Message(m.role, m.content, m.createdAt));
+        final List<ConversationMeta> indexSnap = new ArrayList<>(index);
+        executor.execute(() -> {
+            try {
+                store.saveConversation(meta, snapshot);
+                store.saveIndex(indexSnap);
+            } catch (Exception error) {
+                reportStorageError(error);
+            }
+        });
     }
 
     private void renderMessages() {
         messageList.removeAllViews();
-        if (messages == null) { setLoadingState("Loading…"); return; }
-        if (messages.isEmpty()) {
-            TextView empty = new TextView(this);
-            empty.setText("Ask anything\n\nFast, native chat with Cerebras");
-            empty.setTextColor(OUTLINE); empty.setTextSize(20); empty.setGravity(Gravity.CENTER); empty.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            messageList.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)));
+        messageList.setTag(null);
+        activeStreamView = null;
+
+        if (messages == null || messages.isEmpty()) {
+            messageList.setTag("empty");
+            messageList.addView(buildEmptyState(), new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return;
         }
-        for (Message message : messages) messageList.addView(messageBubble(message));
-        scrollToBottom();
+
+        for (int i = 0; i < messages.size(); i++) {
+            Message msg = messages.get(i);
+            boolean isLiveStream = generating && i + 1 == messages.size() && !"user".equals(msg.role);
+            messageList.addView(buildMessageCard(msg, isLiveStream));
+        }
+        scrollToBottomIfAuto();
     }
 
-    private View messageBubble(Message message) {
-        boolean user = "user".equals(message.role);
-        LinearLayout row = new LinearLayout(this); row.setGravity(user ? Gravity.END : Gravity.START);
-        TextView text = new TextView(this); text.setTag("message"); text.setTextColor(ON_SURFACE); text.setTextSize(16); text.setLineSpacing(0, 1.12f);
-        text.setTextIsSelectable(true); text.setPadding(dp(16), dp(12), dp(16), dp(12)); text.setMaxWidth(getResources().getDisplayMetrics().widthPixels * 86 / 100);
-        text.setBackground(roundRect(user ? PRIMARY_CONTAINER : Color.WHITE, user ? 24 : 18, Color.TRANSPARENT, 0));
-        text.setText(message.content);
-        if (!user && !(generating && message == messages.get(messages.size() - 1))) applyMarkdownAsync(text, message.content);
-        row.addView(text, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rowParams.setMargins(0, dp(5), 0, dp(5)); row.setLayoutParams(rowParams); return row;
+    private View buildEmptyState() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(12), dp(52), dp(12), dp(24));
+
+        // 68dp dark circle + border + 30dp coral brand icon
+        FrameLayout badge = new FrameLayout(this);
+        badge.setBackground(roundRect(COL_CARD, 34, COL_BORDER, 1));
+        IconView logo = new IconView(this, IconView.Icon.BRAND, COL_ACCENT, dp(30));
+        badge.addView(logo, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        box.addView(badge, new LinearLayout.LayoutParams(dp(68), dp(68)));
+
+        TextView title = new TextView(this);
+        title.setText("DKChatebras");
+        title.setTextColor(COL_TEXT);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f);
+        title.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+        LinearLayout.LayoutParams tLp = wrap();
+        tLp.topMargin = dp(20);
+        box.addView(title, tLp);
+
+        TextView sub = new TextView(this);
+        sub.setText("Native Android Cerebras client \u00B7 Direct HTTPS streaming");
+        sub.setTextColor(COL_TEXT_SUB);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        sub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sLp = wrap();
+        sLp.topMargin = dp(6);
+        sLp.bottomMargin = dp(28);
+        box.addView(sub, sLp);
+
+        // 3 Starter prompt cards (3-column on wide screens, stacked on narrow phones)
+        int availDp = Math.round(getResources().getDisplayMetrics().widthPixels / density())
+                - (sidebarOpen && !sidebarCollapsed ? SIDEBAR_WIDTH_DP : 0) - 48;
+        boolean stacked = availDp < 540;
+
+        LinearLayout cards = new LinearLayout(this);
+        cards.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        cards.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        for (int i = 0; i < STARTER_PROMPTS.length; i++) {
+            final String prompt = STARTER_PROMPTS[i];
+            TextView card = new TextView(this);
+            card.setText(prompt);
+            card.setTextColor(COL_TEXT_SUB);
+            card.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            card.setLineSpacing(dp(2), 1.0f);
+            card.setPadding(dp(14), dp(12), dp(14), dp(12));
+            card.setBackground(roundRect(COL_CARD, 10, COL_BORDER, 1));
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.setOnClickListener(v -> beginSendPrompt(prompt));
+
+            LinearLayout.LayoutParams cLp;
+            if (stacked) {
+                cLp = new LinearLayout.LayoutParams(
+                        Math.min(dp(380), ViewGroup.LayoutParams.MATCH_PARENT),
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                cLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                if (i > 0) cLp.topMargin = dp(10);
+            } else {
+                cLp = new LinearLayout.LayoutParams(0, dp(82), 1f);
+                if (i > 0) cLp.setMarginStart(dp(10));
+            }
+            cards.addView(card, cLp);
+        }
+
+        LinearLayout.LayoutParams cardsLp = new LinearLayout.LayoutParams(
+                stacked ? Math.min(dp(380), getResources().getDisplayMetrics().widthPixels - dp(48)) : Math.min(dp(640), ViewGroup.LayoutParams.MATCH_PARENT),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (!stacked) cardsLp.width = Math.min(dp(640), dp(Math.max(540, availDp)));
+        box.addView(cards, cardsLp);
+        return box;
+    }
+
+    private View buildMessageCard(Message msg, boolean streamingPlaceholder) {
+        boolean isUser = "user".equals(msg.role);
+        int screenDp = Math.round(getResources().getDisplayMetrics().widthPixels / density());
+        int userIndentDp = (screenDp > 480) ? 64 : 20;
+
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(15), dp(10), dp(15), dp(13));
+        card.setBackground(roundRect(
+                isUser ? COL_USER_CARD : COL_CARD,
+                13,
+                isUser ? COL_USER_BORDER : COL_BORDER_SOFT,
+                1));
+
+        // Card header: [YOU / DKCHATEBRAS] ... [Copy]
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView roleTv = new TextView(this);
+        roleTv.setText(isUser ? "YOU" : "DKCHATEBRAS");
+        roleTv.setTextColor(isUser ? COL_TEXT_SUB : COL_ACCENT);
+        roleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+        roleTv.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+        roleTv.setLetterSpacing(0.06f);
+        header.addView(roleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        FrameLayout copyBtn = new FrameLayout(this);
+        copyBtn.setClickable(true);
+        copyBtn.setFocusable(true);
+        copyBtn.setContentDescription("Copy message");
+        IconView copyIcon = new IconView(this, IconView.Icon.COPY, COL_TEXT_DIM, dp(14));
+        copyBtn.addView(copyIcon, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        copyBtn.setOnClickListener(v -> {
+            copyToClipboard(msg.content);
+            copyIcon.setIconAndColor(IconView.Icon.CHECK, COL_SUCCESS);
+            copyBtn.setBackground(roundRect(COL_CARD_HOVER, 5, Color.TRANSPARENT, 0));
+            showToast("Copied message to clipboard");
+            mainHandler.postDelayed(() -> {
+                if (!destroyed) {
+                    copyIcon.setIconAndColor(IconView.Icon.COPY, COL_TEXT_DIM);
+                    copyBtn.setBackground(null);
+                }
+            }, 1800);
+        });
+        header.addView(copyBtn, new LinearLayout.LayoutParams(dp(28), dp(24)));
+        card.addView(header, matchWrap());
+
+        // Message body container
+        LinearLayout body = new LinearLayout(this);
+        body.setTag("msg_body");
+        body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams bodyLp = matchWrap();
+        bodyLp.topMargin = dp(4);
+        card.addView(body, bodyLp);
+
+        if (streamingPlaceholder) {
+            TextView tv = new TextView(this);
+            tv.setTag("stream_text");
+            tv.setTextColor(MarkdownRenderer.COL_TEXT_BODY);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+            tv.setLineSpacing(dp(3), 1.0f);
+            tv.setTextIsSelectable(true);
+            tv.setText("");
+            body.addView(tv, matchWrap());
+        } else {
+            final String content = msg.content;
+            // Show plain text immediately, replace with native Zig parsed Markdown blocks
+            TextView initial = new TextView(this);
+            initial.setTextColor(MarkdownRenderer.COL_TEXT_BODY);
+            initial.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+            initial.setLineSpacing(dp(3), 1.0f);
+            initial.setText(content);
+            body.addView(initial, matchWrap());
+
+            executor.execute(() -> {
+                NativeMarkdown.Doc doc = MarkdownRenderer.parse(content);
+                runOnUiThread(() -> {
+                    if (destroyed || !body.isAttachedToWindow()) return;
+                    MarkdownRenderer.populate(MainActivity.this, body, doc, content);
+                });
+            });
+        }
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (isUser) cardLp.setMarginStart(dp(userIndentDp));
+        outer.addView(card, cardLp);
+
+        int maxColPx = dp(MAX_CHAT_COL_DP);
+        int availPx = getResources().getDisplayMetrics().widthPixels - dp(24)
+                - (sidebarOpen && !sidebarCollapsed ? dp(SIDEBAR_WIDTH_DP) : 0);
+        int colPx = Math.min(maxColPx, Math.max(dp(240), availPx));
+        LinearLayout.LayoutParams outerLp = new LinearLayout.LayoutParams(
+                sidebarCollapsed ? ViewGroup.LayoutParams.MATCH_PARENT : colPx,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        outerLp.gravity = Gravity.CENTER_HORIZONTAL;
+        outerLp.bottomMargin = dp(12);
+        outer.setLayoutParams(outerLp);
+        return outer;
     }
 
     private void refreshHistory() {
         historyList.removeAllViews();
+        if (index.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No chats yet");
+            empty.setTextColor(COL_TEXT_DIM);
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            empty.setPadding(dp(10), dp(12), dp(10), dp(12));
+            historyList.addView(empty, matchWrap());
+            return;
+        }
+
         for (ConversationMeta meta : index) {
-            LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(8), dp(5), dp(4), dp(5));
-            if (meta == current) row.setBackground(roundRect(PRIMARY_CONTAINER, 18, Color.TRANSPARENT, 0));
-            LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL); labels.setPadding(dp(8), dp(6), dp(4), dp(6));
-            TextView title = new TextView(this); title.setText(meta.title); title.setTextColor(ON_SURFACE); title.setTextSize(15); title.setSingleLine(true); title.setTypeface(Typeface.DEFAULT, meta == current ? Typeface.BOLD : Typeface.NORMAL);
-            TextView date = new TextView(this); date.setText(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(meta.updatedAt))); date.setTextColor(OUTLINE); date.setTextSize(11);
-            labels.addView(title); labels.addView(date); labels.setOnClickListener(view -> selectConversation(meta));
-            row.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            TextView delete = action("×", 22, false); delete.setContentDescription("Delete " + meta.title); delete.setOnClickListener(view -> confirmDelete(meta));
-            row.addView(delete, new LinearLayout.LayoutParams(dp(42), dp(42)));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); params.setMargins(0, dp(3), 0, dp(3));
-            historyList.addView(row, params);
+            boolean active = (meta == current);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(4), dp(6), dp(6), dp(6));
+            if (active) row.setBackground(roundRect(COL_ACTIVE_ROW, 8, Color.TRANSPARENT, 0));
+
+            // 3dp coral active indicator bar
+            View bar = new View(this);
+            if (active) bar.setBackground(roundRect(COL_ACCENT, 2, Color.TRANSPARENT, 0));
+            LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(dp(3), dp(30));
+            barLp.setMarginEnd(dp(8));
+            row.addView(bar, barLp);
+
+            LinearLayout labels = new LinearLayout(this);
+            labels.setOrientation(LinearLayout.VERTICAL);
+            labels.setClickable(true);
+            labels.setFocusable(true);
+            labels.setOnClickListener(v -> selectConversation(meta));
+
+            TextView title = new TextView(this);
+            title.setText(meta.title);
+            title.setTextColor(active ? COL_TEXT : COL_TEXT_SUB);
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            title.setTypeface(Typeface.SANS_SERIF, active ? Typeface.BOLD : Typeface.NORMAL);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            labels.addView(title, matchWrap());
+
+            TextView sub = new TextView(this);
+            sub.setText(meta.updatedAt > 0 ? timeFmt.format(new Date(meta.updatedAt)) : meta.model);
+            sub.setTextColor(COL_TEXT_DIM);
+            sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            sub.setSingleLine(true);
+            labels.addView(sub, matchWrap());
+
+            row.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            FrameLayout delBtn = iconButton(IconView.Icon.TRASH, COL_TEXT_DIM, 15, 32, "Delete " + meta.title);
+            delBtn.setOnClickListener(v -> {
+                if (!generating) deleteConversation(meta);
+            });
+            row.addView(delBtn, new LinearLayout.LayoutParams(dp(32), dp(32)));
+
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+            rowLp.bottomMargin = dp(2);
+            historyList.addView(row, rowLp);
         }
     }
 
-    private void showModelDialog() {
-        if (current == null) return;
-        int checked = MODELS[1].equals(current.model) ? 1 : 0;
-        new AlertDialog.Builder(this).setTitle("Choose model").setSingleChoiceItems(MODELS, checked, (dialog, which) -> {
-            current.model = MODELS[which]; current.updatedAt = System.currentTimeMillis(); updateHeader(); saveCurrent(); dialog.dismiss();
-        }).setNegativeButton("Cancel", null).show();
+    private void updateHeaderControls() {
+        titleView.setText(current != null ? current.title : "DKChatebras");
+        modelPillText.setText(MODELS[modelIdx]);
+        modelPillText.setTextColor(generating ? COL_TEXT_DIM : COL_TEXT);
+        keyStatusDot.setBackground(circle(hasApiKey ? COL_SUCCESS : COL_ACCENT));
+        boolean canDel = (current != null && !generating);
+        deleteChatIcon.setColor(canDel ? COL_TEXT_SUB : COL_TRASH_DIM);
+        deleteChatBtn.setEnabled(canDel);
     }
 
-    private void showApiKeyDialog() {
-        EditText input = new EditText(this); input.setHint(secureApiKey.exists() ? "Enter replacement key" : "csk-…");
-        input.setSingleLine(true); input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD); input.setPadding(dp(18), dp(12), dp(18), dp(12));
-        FrameLayout holder = new FrameLayout(this); holder.setPadding(dp(20), dp(4), dp(20), 0);
-                holder.addView(input, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle("Cerebras API key")
-                .setMessage("Encrypted with an Android Keystore-backed AES-GCM key. The key is sent only to api.cerebras.ai.")
-                .setView(holder).setNegativeButton("Cancel", null).setPositiveButton(secureApiKey.exists() ? "Update" : "Save", null);
-        if (secureApiKey.exists()) builder.setNeutralButton("Remove", (dialog, which) -> removeApiKey());
-        AlertDialog dialog = builder.create();
-        dialog.setOnShowListener(unused -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-            String value = input.getText().toString().trim(); if (value.isEmpty()) { input.setError("Enter an API key"); return; }
-            try { secureApiKey.save(value); toast("API key saved securely"); dialog.dismiss(); }
-            catch (Exception error) { input.setError(error.getMessage()); }
-        }));
-        dialog.show();
+    private void updateSidebarFooter() {
+        footerStatusDot.setBackground(circle(hasApiKey ? COL_SUCCESS : COL_ACCENT));
+        footerStatusTitle.setText(hasApiKey ? "Cerebras Ready" : "API Key Needed");
+        footerModelLabel.setText(MODELS[modelIdx]);
     }
 
-    private void removeApiKey() {
-        if (generating) stopGeneration();
-        try { secureApiKey.remove(); toast("API key removed"); } catch (Exception error) { toast("Could not remove API key: " + error.getMessage()); }
-    }
+    private void updateComposerChrome() {
+        boolean activeFocus = composerFocused && !generating;
+        composerBox.setBackground(roundRect(COL_COMPOSER, 14, activeFocus ? COL_ACCENT : COL_BORDER, 1));
+        composer.setHint(generating ? "Streaming response..." : "Message DKChatebras...");
+        composer.setEnabled(!generating);
 
-    private void updateHeader() {
-        if (current == null) return;
-        titleView.setText(R.string.app_name);
-        modelButton.setText(current.model.equals(DEFAULT_MODEL) ? "gpt-oss" : "gemma-4");
+        if (generating) {
+            sendBtn.setBackground(roundRect(COL_DANGER, 9, Color.TRANSPARENT, 0));
+            sendIcon.setIconAndColor(IconView.Icon.STOP, Color.WHITE);
+            sendBtn.setContentDescription("Stop generation");
+        } else {
+            boolean hasText = composer.getText() != null && composer.getText().length() > 0;
+            sendBtn.setBackground(roundRect(hasText ? COL_ACCENT : COL_SEND_DISABLED, 9, Color.TRANSPARENT, 0));
+            sendIcon.setIconAndColor(IconView.Icon.SEND, hasText ? Color.WHITE : COL_TEXT_DIM);
+            sendBtn.setContentDescription("Send message");
+        }
     }
 
     private void setGenerating(boolean value) {
         generating = value;
         if (value) lastStreamHapticAt = 0;
-        composer.setEnabled(!value); modelButton.setEnabled(!value);
-        sendButton.setText(value ? "■" : "➤"); sendButton.setContentDescription(value ? "Stop generation" : "Send message");
-        sendButton.setBackground(roundRect(value ? Color.rgb(184, 49, 70) : PRIMARY, 26, Color.TRANSPARENT, 0));
+        updateComposerChrome();
+        updateHeaderControls();
     }
 
-    private void setLoadingState(String label) { messageList.removeAllViews(); TextView loading = new TextView(this); loading.setText(label); loading.setTextColor(OUTLINE); loading.setGravity(Gravity.CENTER); messageList.addView(loading, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220))); }
-    private void scrollToBottom() { messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN)); }
-    private void openDrawer() {
-        refreshHistory();
-        int width = drawer.getWidth() > 0 ? drawer.getWidth() : ((FrameLayout.LayoutParams) drawer.getLayoutParams()).width;
-        drawer.setTranslationX(-width);
-        drawer.setVisibility(View.VISIBLE);
-        scrim.setAlpha(0f);
-        scrim.setVisibility(View.VISIBLE);
-        scrim.animate().alpha(1f).setDuration(180).start();
-        drawer.animate().translationX(0).setDuration(180).start();
+    private void scrollToBottomIfAuto() {
+        if (!autoScroll) return;
+        messageScroll.post(() -> {
+            if (!destroyed && autoScroll) messageScroll.fullScroll(View.FOCUS_DOWN);
+        });
     }
-    private void closeDrawer() {
-        if (drawer.getVisibility() != View.VISIBLE) return;
-        scrim.animate().alpha(0f).setDuration(150).start();
-        drawer.animate().translationX(-drawer.getWidth()).setDuration(150).withEndAction(() -> {
-            drawer.setVisibility(View.INVISIBLE);
-            scrim.setVisibility(View.GONE);
-        }).start();
-    }
-    private String titleFrom(String text) { String oneLine = text.replace('\n', ' ').trim(); return oneLine.length() <= 42 ? oneLine : oneLine.substring(0, 39) + "…"; }
-    private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
-    private void reportStorageError(Exception error) { runOnUiThread(() -> toast("Storage error: " + error.getMessage())); }
-    private void showFatalStorageError(Exception error) { setLoadingState("Could not load conversations.\n" + error.getMessage()); }
 
-    private TextView action(String text, float size, boolean filled) {
-        TextView view = new TextView(this); view.setText(text); view.setTextSize(size); view.setTextColor(filled ? PRIMARY : ON_SURFACE); view.setGravity(Gravity.CENTER); view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        view.setBackground(roundRect(filled ? SURFACE_CONTAINER : Color.TRANSPARENT, 20, Color.TRANSPARENT, 0)); view.setClickable(true); view.setFocusable(true); return view;
+    private void copyToClipboard(String text) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("DKChatebras message", text == null ? "" : text));
+        }
     }
-    private GradientDrawable roundRect(int color, int radiusDp, int strokeColor, int strokeDp) {
-        GradientDrawable drawable = new GradientDrawable(); drawable.setColor(color); drawable.setCornerRadius(dp(radiusDp)); if (strokeDp > 0) drawable.setStroke(dp(strokeDp), strokeColor); return drawable;
+
+    private void showToast(String msg) {
+        if (msg == null || msg.isEmpty() || toastPill == null) return;
+        mainHandler.removeCallbacks(hideToastRunnable);
+        toastPill.setText(msg);
+        toastPill.setVisibility(View.VISIBLE);
+        mainHandler.postDelayed(hideToastRunnable, 3500);
     }
-    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-    private static FrameLayout.LayoutParams match() { return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); }
-    private static LinearLayout.LayoutParams matchWrap() { return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); }
+
+    private void reportStorageError(Exception error) {
+        runOnUiThread(() -> {
+            if (!destroyed) showToast("Storage error: " + error.getMessage());
+        });
+    }
+
+    private void hideKeyboard(View v) {
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null && v != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+    }
+
+    private static int findModelIndex(String model) {
+        if (model == null) return 0;
+        for (int i = 0; i < MODELS.length; i++) {
+            if (MODELS[i].equals(model)) return i;
+        }
+        return 0;
+    }
+
+    private static String titleFrom(String text) {
+        String oneLine = text.replace('\n', ' ').replace('\r', ' ').trim();
+        return oneLine.length() <= 48 ? oneLine : oneLine.substring(0, 48);
+    }
+
+    private FrameLayout iconButton(IconView.Icon icon, int color, int iconDp, int boxDp, String desc) {
+        FrameLayout fl = new FrameLayout(this);
+        fl.setClickable(true);
+        fl.setFocusable(true);
+        fl.setContentDescription(desc);
+        IconView iv = new IconView(this, icon, color, dp(iconDp));
+        fl.addView(iv, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        return fl;
+    }
+
+    private GradientDrawable roundRect(int fillColor, int radiusDp, int strokeColor, int strokeDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fillColor);
+        d.setCornerRadius(dp(radiusDp));
+        if (strokeDp > 0 && strokeColor != Color.TRANSPARENT) {
+            d.setStroke(Math.max(1, dp(strokeDp)), strokeColor);
+        }
+        return d;
+    }
+
+    private GradientDrawable circle(int fillColor) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(fillColor);
+        return d;
+    }
+
+    private float density() {
+        return getResources().getDisplayMetrics().density;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * density());
+    }
+
+    private static FrameLayout.LayoutParams match() {
+        return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    private static FrameLayout.LayoutParams matchWrapFrame() {
+        return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private static LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private static LinearLayout.LayoutParams wrap() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    @Override public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        int widthDp = Math.round(getResources().getDisplayMetrics().widthPixels / density());
+        boolean narrow = widthDp < COLLAPSE_BREAKPT_DP;
+        if (narrow != sidebarCollapsed) {
+            sidebarCollapsed = narrow;
+            sidebarOpen = !narrow;
+            attachSidebarForCurrentMode();
+        }
+    }
 
     private void handleBack() {
-        if (drawer.getVisibility() == View.VISIBLE) closeDrawer(); else finishAfterTransition();
+        if (keyModalOverlay != null && keyModalOverlay.getVisibility() == View.VISIBLE) {
+            closeKeyModal();
+        } else if (modelMenuOverlay != null && modelMenuOverlay.getVisibility() == View.VISIBLE) {
+            closeModelMenu();
+        } else if (sidebarCollapsed && sidebarOpen) {
+            setSidebarOpen(false);
+        } else {
+            finishAfterTransition();
+        }
     }
 
     @SuppressLint("GestureBackNavigation")
-    @Override public void onBackPressed() { handleBack(); }
+    @Override public void onBackPressed() {
+        handleBack();
+    }
+
     @Override protected void onDestroy() {
         destroyed = true;
-        if (generating && current != null && messages != null) {
-            Message assistant = messages.get(messages.size() - 1);
-            if (assistant.content.isEmpty()) assistant.content = "Generation stopped.";
+        mainHandler.removeCallbacksAndMessages(null);
+        if (generating && current != null && messages != null && !messages.isEmpty()) {
+            Message last = messages.get(messages.size() - 1);
+            if (last.content.isEmpty()) last.content = "Generation stopped.";
             saveCurrent();
         }
         if (client != null) client.stop();

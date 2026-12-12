@@ -79,4 +79,7 @@ void dk_gfx_draw_text_ellipsize(DkGfx *g, int x, int baseline_y, int max_w,
                                 DkFontStyle style, int size_px, uint32_t color,
                                 const char *s, size_t len);
 
+/* Renders the DKChatebras rounded brand icon into a caller-allocated size*size ARGB buffer. */
+void dk_gfx_render_brand_icon(uint32_t *argb_pixels, int size);
+
 #endif

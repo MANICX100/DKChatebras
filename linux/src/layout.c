@@ -66,6 +66,10 @@ static void push_box(DkMsgLayout *lay, DkVisBox box) {
     lay->boxes[lay->box_count++] = box;
 }
 
+static int sc(int v, uint32_t dpi) {
+    return (v * (int)dpi + 48) / 96;
+}
+
 static DkFontStyle style_for_flags(uint32_t flags) {
     bool bold = (flags & (DK_SPAN_STRONG | DK_SPAN_H1 | DK_SPAN_H2 | DK_SPAN_H3 |
                           DK_SPAN_H4 | DK_SPAN_H5 | DK_SPAN_H6 | DK_SPAN_TABLE_HEADER)) != 0;
@@ -79,15 +83,16 @@ static DkFontStyle style_for_flags(uint32_t flags) {
     return DK_FONT_REGULAR;
 }
 
-static int font_size_for_flags(uint32_t flags, int base_size) {
-    if (flags & DK_SPAN_H1) return 23;
-    if (flags & DK_SPAN_H2) return 20;
-    if (flags & DK_SPAN_H3) return 18;
-    if (flags & DK_SPAN_H4) return 16;
-    if (flags & DK_SPAN_H5) return 15;
-    if (flags & DK_SPAN_H6) return 14;
-    if (flags & (DK_SPAN_CODE | DK_SPAN_CODE_BLOCK)) return base_size > 14 ? CODE_FONT_PX : base_size - 1;
-    return base_size;
+static int font_size_for_flags(uint32_t flags, int base_size_dip, uint32_t dpi) {
+    int dip = base_size_dip;
+    if (flags & DK_SPAN_H1) dip = 23;
+    else if (flags & DK_SPAN_H2) dip = 20;
+    else if (flags & DK_SPAN_H3) dip = 18;
+    else if (flags & DK_SPAN_H4) dip = 16;
+    else if (flags & DK_SPAN_H5) dip = 15;
+    else if (flags & DK_SPAN_H6) dip = 14;
+    else if (flags & (DK_SPAN_CODE | DK_SPAN_CODE_BLOCK)) dip = base_size_dip > 14 ? CODE_FONT_PX : base_size_dip - 1;
+    return sc(dip, dpi);
 }
 
 static uint32_t color_for_flags(uint32_t flags) {
@@ -103,20 +108,22 @@ static uint32_t color_for_flags(uint32_t flags) {
 /* Word-wraps byte range [start, end) at (x, *io_y) within max_w. */
 static void wrap_range(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
                        const char *text, uint32_t start, uint32_t end,
-                       int x, int hang_x, int max_w, int base_font_px,
-                       uint32_t base_flags, int *io_y) {
-    if (max_w < 32) max_w = 32;
+                       int x, int hang_x, int max_w, int base_font_dip,
+                       uint32_t base_flags, uint32_t dpi, int *io_y) {
+    int min_w = sc(32, dpi);
+    if (max_w < min_w) max_w = min_w;
     DkFontStyle base_style = style_for_flags(base_flags);
-    int fpx = font_size_for_flags(base_flags, base_font_px);
+    int fpx = font_size_for_flags(base_flags, base_font_dip, dpi);
     DkFontMetrics fm = dk_gfx_font_metrics(g, base_style, fpx);
-    int lh = fm.line_height + 4;
+    int lh = fm.line_height + sc(4, dpi);
+    int pad_pill = sc(4, dpi);
 
     if (start >= end) {
         push_line(lay, (DkVisLine){
             .x = x, .y = *io_y, .w = 0, .h = lh,
-            .baseline = fm.ascent + 2,
+            .baseline = fm.ascent + sc(2, dpi),
             .start = start, .end = start,
-            .font_size = (uint16_t)base_font_px, .base_flags = base_flags
+            .font_size = (uint16_t)base_font_dip, .base_flags = base_flags
         });
         *io_y += lh;
         return;
@@ -128,7 +135,7 @@ static void wrap_range(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
     while (pos < end) {
         int lx = first_line ? x : hang_x;
         int avail = max_w - (lx - x);
-        if (avail < 32) avail = 32;
+        if (avail < min_w) avail = min_w;
 
         uint32_t line_start = pos;
         uint32_t last_break = UINT32_MAX;
@@ -145,13 +152,13 @@ static void wrap_range(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
             size_t adv = dk_utf8_decode(text + pos, text + end, &cp);
             uint32_t fl = base_flags | (doc ? dk_md_flags_at(doc, pos) : 0);
             DkFontStyle st = style_for_flags(fl);
-            int csz = font_size_for_flags(fl, base_font_px);
+            int csz = font_size_for_flags(fl, base_font_dip, dpi);
             int cw = dk_gfx_char_advance(g, st, csz, cp);
             if ((fl & DK_SPAN_CODE) && !(fl & DK_SPAN_CODE_BLOCK)) {
                 bool prev_code = (pos > line_start) && doc && (dk_md_flags_at(doc, pos - 1) & DK_SPAN_CODE);
                 bool next_code = (pos + adv < end) && doc && (dk_md_flags_at(doc, pos + adv) & DK_SPAN_CODE);
-                if (!prev_code) cw += 4;
-                if (!next_code) cw += 4;
+                if (!prev_code) cw += pad_pill;
+                if (!next_code) cw += pad_pill;
             }
 
             if (cur_w > 0 && cur_w + cw > avail) {
@@ -171,7 +178,6 @@ static void wrap_range(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
 
         uint32_t line_end = pos;
         if (line_end == line_start && pos < end && !forced_nl) {
-            /* Always advance at least one codepoint to avoid infinite loop */
             uint32_t cp = 0;
             pos += (uint32_t)dk_utf8_decode(text + pos, text + end, &cp);
             line_end = pos;
@@ -179,20 +185,16 @@ static void wrap_range(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
 
         push_line(lay, (DkVisLine){
             .x = lx, .y = *io_y, .w = cur_w, .h = lh,
-            .baseline = fm.ascent + 2,
+            .baseline = fm.ascent + sc(2, dpi),
             .start = line_start, .end = line_end,
-            .font_size = (uint16_t)base_font_px, .base_flags = base_flags
+            .font_size = (uint16_t)base_font_dip, .base_flags = base_flags
         });
         *io_y += lh;
         first_line = false;
 
         if (forced_nl) {
-            pos++; /* consume '\n' */
-            if (pos == end) {
-                /* trailing explicit newline */
-            }
+            pos++;
         } else {
-            /* Skip leading space after a soft wrap */
             while (pos < end && text[pos] == ' ')
                 pos++;
         }
@@ -201,13 +203,14 @@ static void wrap_range(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
 
 /* Lays out a GFM table block with proportional auto-sized columns and grid boxes. */
 static void layout_table(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
-                         const DkMdBlock *blk, int max_w, int *io_y) {
+                         const DkMdBlock *blk, int max_w, uint32_t dpi, int *io_y) {
     uint16_t ncols = blk->num_cols;
     uint16_t nrows = blk->num_rows;
     if (ncols == 0 || nrows == 0) return;
 
-    int pad_x = 10;
-    int pad_y = 7;
+    int pad_x = sc(10, dpi);
+    int pad_y = sc(7, dpi);
+    int tbl_font_px = sc(TABLE_FONT_PX, dpi);
     int col_w[32];
     int desired[32];
     int total_desired = 0;
@@ -215,17 +218,16 @@ static void layout_table(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
     if (ncols > 32) ncols = 32;
 
     for (uint16_t c = 0; c < ncols; c++) {
-        int max_cw = 48;
+        int max_cw = sc(48, dpi);
         for (uint16_t r = 0; r < nrows; r++) {
             const DkMdCell *cell = &doc->cells[blk->cell_start + (size_t)r * blk->num_cols + c];
-            /* Measure longest line in cell (split on \n) */
             const char *p = doc->text + cell->start;
             const char *end = doc->text + cell->end;
             DkFontStyle st = (r == 0) ? DK_FONT_BOLD : DK_FONT_REGULAR;
             while (p <= end) {
                 const char *nl = (p < end) ? memchr(p, '\n', (size_t)(end - p)) : NULL;
                 const char *le = nl ? nl : end;
-                int lw = dk_gfx_text_width(g, st, TABLE_FONT_PX, p, (size_t)(le - p)) + pad_x * 2 + 4;
+                int lw = dk_gfx_text_width(g, st, tbl_font_px, p, (size_t)(le - p)) + pad_x * 2 + sc(4, dpi);
                 if (lw > max_cw) max_cw = lw;
                 if (!nl) break;
                 p = nl + 1;
@@ -236,7 +238,7 @@ static void layout_table(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
     }
 
     int tbl_w = total_desired < max_w ? total_desired : max_w;
-    if (tbl_w < 120) tbl_w = max_w;
+    if (tbl_w < sc(120, dpi)) tbl_w = max_w;
 
     int sum_w = 0;
     for (uint16_t c = 0; c < ncols; c++) {
@@ -244,17 +246,18 @@ static void layout_table(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
             col_w[c] = desired[c];
         } else {
             int w = (int)(((int64_t)desired[c] * tbl_w) / total_desired);
-            if (w < 44) w = 44;
+            int min_col = sc(44, dpi);
+            if (w < min_col) w = min_col;
             col_w[c] = w;
         }
         sum_w += col_w[c];
     }
     if (sum_w > max_w) {
-        /* Scale down proportionally */
         int rem = max_w;
+        int min_scaled = sc(36, dpi);
         for (uint16_t c = 0; c < ncols; c++) {
             int w = (c + 1 == ncols) ? rem : (col_w[c] * max_w) / sum_w;
-            if (w < 36) w = 36;
+            if (w < min_scaled) w = min_scaled;
             col_w[c] = w;
             rem -= w;
         }
@@ -263,7 +266,7 @@ static void layout_table(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
         tbl_w = sum_w;
     }
 
-    *io_y += 6;
+    *io_y += sc(6, dpi);
     int tbl_y0 = *io_y;
     size_t bg_box_idx = lay->box_count;
     push_box(lay, (DkVisBox){ .kind = DK_BOX_TABLE_BG, .x = 0, .y = tbl_y0, .w = tbl_w, .h = 0 });
@@ -285,11 +288,11 @@ static void layout_table(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
             int cy = row_y0 + pad_y;
             wrap_range(lay, g, doc, doc->text, cell->start, cell->end,
                        cx + pad_x, cx + pad_x, col_w[c] - pad_x * 2,
-                       TABLE_FONT_PX, row_flags, &cy);
+                       TABLE_FONT_PX, row_flags, dpi, &cy);
             if (cy > max_row_y) max_row_y = cy;
             cx += col_w[c];
         }
-        cur_y = max_row_y + pad_y - 2;
+        cur_y = max_row_y + pad_y - sc(2, dpi);
         if (r == 0) {
             lay->boxes[hdr_box_idx].h = cur_y - row_y0 - 1;
         }
@@ -301,28 +304,28 @@ static void layout_table(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
     int tbl_h = cur_y - tbl_y0;
     lay->boxes[bg_box_idx].h = tbl_h;
 
-    /* Vertical column dividers */
     int vx = 0;
     for (uint16_t c = 0; c + 1 < ncols; c++) {
         vx += col_w[c];
         push_box(lay, (DkVisBox){ .kind = DK_BOX_TABLE_VLINE, .x = vx, .y = tbl_y0 + 1, .w = 1, .h = tbl_h - 2 });
     }
 
-    *io_y = cur_y + 8;
+    *io_y = cur_y + sc(8, dpi);
 }
 
 void dk_layout_build(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
-                     const char *plain_text, size_t plain_len, int max_width) {
+                     const char *plain_text, size_t plain_len, int max_width, uint32_t dpi) {
     dk_layout_clear(lay);
-    if (max_width < 80) max_width = 80;
+    int min_mw = sc(80, dpi);
+    if (max_width < min_mw) max_width = min_mw;
     lay->cached_width = max_width;
+    lay->cached_dpi = dpi;
 
     int y = 0;
 
     if (!doc) {
-        /* Plain streaming text fast path */
         wrap_range(lay, g, NULL, plain_text ? plain_text : "", 0, (uint32_t)plain_len,
-                   0, 0, max_width, BODY_FONT_PX, 0, &y);
+                   0, 0, max_width, BODY_FONT_PX, 0, dpi, &y);
         lay->total_height = y;
         return;
     }
@@ -331,7 +334,7 @@ void dk_layout_build(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
         const DkMdBlock *blk = &doc->blocks[bi];
         switch (blk->type) {
         case DK_BLK_EMPTY:
-            if (y > 0) y += 8;
+            if (y > 0) y += sc(8, dpi);
             break;
         case DK_BLK_HEADING: {
             uint32_t hflags[6] = {
@@ -339,17 +342,17 @@ void dk_layout_build(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
                 DK_SPAN_H4, DK_SPAN_H5, DK_SPAN_H6
             };
             uint8_t lv = (blk->level >= 1 && blk->level <= 6) ? blk->level : 1;
-            if (y > 0) y += (lv <= 2 ? 12 : 8);
+            if (y > 0) y += sc(lv <= 2 ? 12 : 8, dpi);
             wrap_range(lay, g, doc, doc->text, blk->start, blk->end,
-                       0, 0, max_width, BODY_FONT_PX, hflags[lv - 1], &y);
-            y += 4;
+                       0, 0, max_width, BODY_FONT_PX, hflags[lv - 1], dpi, &y);
+            y += sc(4, dpi);
             break;
         }
         case DK_BLK_CODE: {
-            y += 6;
-            int pad_x = 14;
-            int pad_top = blk->lang_len > 0 ? 28 : 11;
-            int pad_bot = 11;
+            y += sc(6, dpi);
+            int pad_x = sc(14, dpi);
+            int pad_top = sc(blk->lang_len > 0 ? 28 : 11, dpi);
+            int pad_bot = sc(11, dpi);
             int box_y0 = y;
             size_t box_idx = lay->box_count;
             push_box(lay, (DkVisBox){
@@ -359,63 +362,68 @@ void dk_layout_build(DkMsgLayout *lay, DkGfx *g, const DkMdDoc *doc,
             y += pad_top;
             if (blk->level > 0 && blk->end >= blk->start) {
                 wrap_range(lay, g, doc, doc->text, blk->start, blk->end,
-                           pad_x, pad_x, max_width - pad_x * 2, CODE_FONT_PX, DK_SPAN_CODE_BLOCK, &y);
+                           pad_x, pad_x, max_width - pad_x * 2, CODE_FONT_PX, DK_SPAN_CODE_BLOCK, dpi, &y);
             } else {
-                DkFontMetrics fm = dk_gfx_font_metrics(g, DK_FONT_MONO, CODE_FONT_PX);
-                y += fm.line_height + 2;
+                DkFontMetrics fm = dk_gfx_font_metrics(g, DK_FONT_MONO, sc(CODE_FONT_PX, dpi));
+                y += fm.line_height + sc(2, dpi);
             }
             y += pad_bot;
             lay->boxes[box_idx].h = y - box_y0;
-            y += 6;
+            y += sc(6, dpi);
             break;
         }
         case DK_BLK_QUOTE: {
             int qy0 = y;
-            int indent = 14 + (blk->level > 1 ? (blk->level - 1) * 10 : 0);
+            int indent = sc(14 + (blk->level > 1 ? (blk->level - 1) * 10 : 0), dpi);
             wrap_range(lay, g, doc, doc->text, blk->start, blk->end,
-                       indent, indent, max_width - indent, BODY_FONT_PX, DK_SPAN_QUOTE, &y);
+                       indent, indent, max_width - indent, BODY_FONT_PX, DK_SPAN_QUOTE, dpi, &y);
+            int qw = sc(3, dpi);
+            if (qw < 2) qw = 2;
+            int qh = (y - qy0) - sc(4, dpi);
+            if (qh < 1) qh = 1;
             push_box(lay, (DkVisBox){
-                .kind = DK_BOX_QUOTE_BAR, .x = 2, .y = qy0 + 2, .w = 3, .h = (y - qy0) - 4
+                .kind = DK_BOX_QUOTE_BAR, .x = sc(2, dpi), .y = qy0 + sc(2, dpi), .w = qw, .h = qh
             });
-            y += 2;
+            y += sc(2, dpi);
             break;
         }
         case DK_BLK_LIST: {
-            int base_indent = 8 + blk->level * 6;
-            int hang = base_indent + 16;
+            int base_indent = sc(8 + blk->level * 6, dpi);
+            int hang = base_indent + sc(16, dpi);
             wrap_range(lay, g, doc, doc->text, blk->start, blk->end,
-                       base_indent, hang, max_width - base_indent, BODY_FONT_PX, DK_SPAN_LIST, &y);
-            y += 2;
+                       base_indent, hang, max_width - base_indent, BODY_FONT_PX, DK_SPAN_LIST, dpi, &y);
+            y += sc(2, dpi);
             break;
         }
         case DK_BLK_HR: {
-            y += 10;
+            y += sc(10, dpi);
             push_box(lay, (DkVisBox){
                 .kind = DK_BOX_HR, .x = 0, .y = y, .w = max_width, .h = 1
             });
-            y += 12;
+            y += sc(12, dpi);
             break;
         }
         case DK_BLK_TABLE:
-            layout_table(lay, g, doc, blk, max_width, &y);
+            layout_table(lay, g, doc, blk, max_width, dpi, &y);
             break;
         case DK_BLK_PARAGRAPH:
         default:
             wrap_range(lay, g, doc, doc->text, blk->start, blk->end,
-                       0, 0, max_width, BODY_FONT_PX, 0, &y);
-            y += 2;
+                       0, 0, max_width, BODY_FONT_PX, 0, dpi, &y);
+            y += sc(2, dpi);
             break;
         }
     }
 
-    if (y < 20) y = 20;
+    int min_h = sc(20, dpi);
+    if (y < min_h) y = min_h;
     lay->total_height = y;
 }
 
 void dk_layout_paint(DkGfx *g, const DkMsgLayout *lay,
                      const DkMdDoc *doc, const char *plain_text, size_t plain_len,
                      int origin_x, int origin_y, int view_y0, int view_y1,
-                     size_t sel_start, size_t sel_end, bool streaming_cursor) {
+                     size_t sel_start, size_t sel_end, bool streaming_cursor, uint32_t dpi) {
     const char *text = doc ? doc->text : (plain_text ? plain_text : "");
     size_t text_len = doc ? doc->text_len : plain_len;
     if (sel_start > sel_end) {
@@ -430,25 +438,29 @@ void dk_layout_paint(DkGfx *g, const DkMsgLayout *lay,
             continue;
         int bx = origin_x + b->x;
         switch (b->kind) {
-        case DK_BOX_CODE_BG:
-            dk_gfx_fill_rrect(g, bx, by, b->w, b->h, 8.0f, COL_CODE_BLK_BG);
-            dk_gfx_stroke_rrect(g, bx, by, b->w, b->h, 8.0f, COL_CODE_BLK_BD);
+        case DK_BOX_CODE_BG: {
+            float rad = (float)sc(8, dpi);
+            dk_gfx_fill_rrect(g, bx, by, b->w, b->h, rad, COL_CODE_BLK_BG);
+            dk_gfx_stroke_rrect(g, bx, by, b->w, b->h, rad, COL_CODE_BLK_BD);
             if (doc && b->lang_len > 0) {
-                dk_gfx_draw_text(g, bx + 14, by + 18, DK_FONT_MONO_BOLD, 11,
+                dk_gfx_draw_text(g, bx + sc(14, dpi), by + sc(18, dpi), DK_FONT_MONO_BOLD, sc(11, dpi),
                                  COL_TEXT_LANG, doc->urls + b->lang_off, b->lang_len);
-                dk_gfx_fill_rect(g, bx + 1, by + 23, b->w - 2, 1, DK_RGB(22, 28, 36));
+                dk_gfx_fill_rect(g, bx + 1, by + sc(23, dpi), b->w - 2, 1, DK_RGB(22, 28, 36));
             }
             break;
+        }
         case DK_BOX_QUOTE_BAR:
             dk_gfx_fill_rrect(g, bx, by, b->w, b->h, 1.5f, COL_QUOTE_BAR);
             break;
         case DK_BOX_HR:
             dk_gfx_fill_rect(g, bx, by, b->w, 1, COL_HR_LINE);
             break;
-        case DK_BOX_TABLE_BG:
-            dk_gfx_fill_rrect(g, bx, by, b->w, b->h, 6.0f, COL_TBL_BG);
-            dk_gfx_stroke_rrect(g, bx, by, b->w, b->h, 6.0f, COL_TBL_LINE);
+        case DK_BOX_TABLE_BG: {
+            float rad = (float)sc(6, dpi);
+            dk_gfx_fill_rrect(g, bx, by, b->w, b->h, rad, COL_TBL_BG);
+            dk_gfx_stroke_rrect(g, bx, by, b->w, b->h, rad, COL_TBL_LINE);
             break;
+        }
         case DK_BOX_TABLE_HEADER:
             dk_gfx_fill_rect(g, bx, by, b->w, b->h, COL_TBL_HDR_BG);
             break;
@@ -462,7 +474,8 @@ void dk_layout_paint(DkGfx *g, const DkMsgLayout *lay,
     /* 2. Draw visible text lines in styled runs */
     int last_x = origin_x;
     int last_y = origin_y;
-    int last_h = 18;
+    int last_h = sc(18, dpi);
+    int pad_pill = sc(4, dpi);
 
     for (size_t i = 0; i < lay->line_count; i++) {
         const DkVisLine *ln = &lay->lines[i];
@@ -488,13 +501,13 @@ void dk_layout_paint(DkGfx *g, const DkMsgLayout *lay,
             }
 
             DkFontStyle st = style_for_flags(fl);
-            int fpx = font_size_for_flags(fl, ln->font_size);
+            int fpx = font_size_for_flags(fl, ln->font_size, dpi);
             uint32_t col = color_for_flags(fl);
 
             int pad_l = 0, pad_r = 0;
             if ((fl & DK_SPAN_CODE) && !(fl & DK_SPAN_CODE_BLOCK)) {
-                pad_l = 4;
-                pad_r = 4;
+                pad_l = pad_pill;
+                pad_r = pad_pill;
             }
 
             int run_w = dk_gfx_text_width(g, st, fpx, text + pos, run_end - pos);
@@ -502,8 +515,9 @@ void dk_layout_paint(DkGfx *g, const DkMsgLayout *lay,
             if (in_sel) {
                 dk_gfx_fill_rect(g, pen_x, ly + 1, run_w + pad_l + pad_r, ln->h - 2, COL_SEL_BG);
             } else if ((fl & DK_SPAN_CODE) && !(fl & DK_SPAN_CODE_BLOCK)) {
-                dk_gfx_fill_rrect(g, pen_x, ly + 2, run_w + pad_l + pad_r, ln->h - 4, 4.0f, COL_CODE_PILL_BG);
-                dk_gfx_stroke_rrect(g, pen_x, ly + 2, run_w + pad_l + pad_r, ln->h - 4, 4.0f, COL_CODE_PILL_BD);
+                float rad = (float)sc(4, dpi);
+                dk_gfx_fill_rrect(g, pen_x, ly + 2, run_w + pad_l + pad_r, ln->h - 4, rad, COL_CODE_PILL_BG);
+                dk_gfx_stroke_rrect(g, pen_x, ly + 2, run_w + pad_l + pad_r, ln->h - 4, rad, COL_CODE_PILL_BD);
             }
 
             dk_gfx_draw_text(g, pen_x + pad_l, base_y, st, fpx, col, text + pos, run_end - pos);
@@ -528,14 +542,16 @@ void dk_layout_paint(DkGfx *g, const DkMsgLayout *lay,
     }
 
     if (streaming_cursor) {
-        dk_gfx_fill_rrect(g, last_x + 3, last_y + 3, 7, last_h - 6, 2.0f, COL_ACCENT);
+        int ch = last_h - sc(6, dpi);
+        if (ch < 4) ch = 4;
+        dk_gfx_fill_rrect(g, last_x + sc(3, dpi), last_y + sc(3, dpi), sc(7, dpi), ch, 2.0f, COL_ACCENT);
     }
 }
 
 bool dk_layout_hit_test(DkGfx *g, const DkMsgLayout *lay,
                         const DkMdDoc *doc, const char *plain_text, size_t plain_len,
                         int rel_x, int rel_y,
-                        size_t *out_byte, const char **out_url, size_t *out_url_len) {
+                        size_t *out_byte, const char **out_url, size_t *out_url_len, uint32_t dpi) {
     if (out_url) *out_url = NULL;
     if (out_url_len) *out_url_len = 0;
     if (!lay || lay->line_count == 0) return false;
@@ -544,10 +560,12 @@ bool dk_layout_hit_test(DkGfx *g, const DkMsgLayout *lay,
     size_t text_len = doc ? doc->text_len : plain_len;
 
     const DkVisLine *best = NULL;
+    int sl_l = sc(8, dpi);
+    int sl_r = sc(16, dpi);
     for (size_t i = 0; i < lay->line_count; i++) {
         const DkVisLine *ln = &lay->lines[i];
         if (rel_y >= ln->y && rel_y < ln->y + ln->h) {
-            if (rel_x >= ln->x - 8 && rel_x <= ln->x + ln->w + 16) {
+            if (rel_x >= ln->x - sl_l && rel_x <= ln->x + ln->w + sl_r) {
                 best = ln;
                 break;
             }
@@ -564,19 +582,20 @@ bool dk_layout_hit_test(DkGfx *g, const DkMsgLayout *lay,
     uint32_t pos = best->start;
     uint32_t end = best->end < text_len ? best->end : (uint32_t)text_len;
     uint32_t hit = pos;
+    int pad_pill = sc(4, dpi);
 
     while (pos < end) {
         uint32_t cp = 0;
         size_t adv = dk_utf8_decode(text + pos, text + end, &cp);
         uint32_t fl = best->base_flags | (doc ? dk_md_flags_at(doc, pos) : 0);
         DkFontStyle st = style_for_flags(fl);
-        int fpx = font_size_for_flags(fl, best->font_size);
+        int fpx = font_size_for_flags(fl, best->font_size, dpi);
         int cw = dk_gfx_char_advance(g, st, fpx, cp);
         if ((fl & DK_SPAN_CODE) && !(fl & DK_SPAN_CODE_BLOCK)) {
             bool prev_code = (pos > best->start) && doc && (dk_md_flags_at(doc, pos - 1) & DK_SPAN_CODE);
             bool next_code = (pos + adv < end) && doc && (dk_md_flags_at(doc, pos + adv) & DK_SPAN_CODE);
-            if (!prev_code) cw += 4;
-            if (!next_code) cw += 4;
+            if (!prev_code) cw += pad_pill;
+            if (!next_code) cw += pad_pill;
         }
         if (rel_x < pen_x + cw / 2) {
             hit = pos;
