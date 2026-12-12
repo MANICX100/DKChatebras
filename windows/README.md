@@ -1,19 +1,45 @@
 # DKChatebras for Windows
 
-DKChatebras is a dependency-free native Win32 desktop client for Cerebras chat completions. It uses C++17, GDI/RichEdit, DPAPI, and WinHTTP—no .NET runtime, browser engine, package manager, or third-party library is required.
+DKChatebras for Windows is a fast, minimal, dependency-free native desktop client written in **Zig** (0.15.2). It renders directly to a 32-bit Win32 DIBSection framebuffer with analytical anti-aliased geometry, cached GDI TrueType glyph rasterization with automatic fallback fonts, lazy-loaded WinHTTP HTTPS/SSE streaming, and DPAPI credential encryption — with **no Electron, WebView, .NET, RichEdit (`Msftedit.dll`), Common Controls (`comctl32.dll`), C/C++ runtime, or third-party dependencies**.
+
+The stripped standalone `x86_64` release executable is **~284 KiB** and statically imports only **4 Windows system DLLs** (`kernel32.dll`, `user32.dll`, `gdi32.dll`, `ntdll.dll`), targeting **Windows 7 SP1 or later** (`subsystem 6.0`).
 
 > **API key required:** You need your own Cerebras Cloud API key to use DKChatebras. See [Before You Start: Get a Cerebras API Key](../README.md#before-you-start-get-a-cerebras-api-key-required) for step-by-step account, billing, and key setup instructions.
 
-## Features
+## Features (Full Parity with Linux v4)
 
-- Streaming Cerebras chat completions over WinHTTP/SSE
-- Models: `gpt-oss-120b` and `gemma-4-31b`
-- API-key settings stored with user-scoped Windows DPAPI under `%LOCALAPPDATA%\DKChatebras`
-- One file per conversation; the sidebar reads compact summary headers and loads full messages only when selected
-- New, delete, stop, scrolling, clickable links, and native RichEdit Markdown formatting for headings 1–6, nested bold/italic, strikethrough, inline/fenced code, blockquotes, ordered/unordered lists, GFM tables, links, horizontal rules, and escapes
-- The composer receives keyboard focus and an accent highlight by default, after generation, and when switching chats
-- Segoe UI and custom-painted rounded surfaces with system dark preference and modern DWM frame attributes where available
-- Static MSVC runtime (`/MT`) and a single x64 executable
+- **Minimal & fast native UI**: Direct Win32 32-bit BGRA DIBSection rendering with analytical anti-aliased rounded geometry, 12 custom vector icons, cached TrueType glyph bitmaps (`Segoe UI`, `Consolas`, automatic symbol/math/emoji/CJK fallbacks), Per-Monitor DPI scaling (`WM_DPICHANGED`), dark DWM titlebar where supported, viewport culling, and 60 fps streaming paint pacing
+- **Responsive layout**: Collapsible sidebar that automatically switches to an overlay drawer below `740px` width, top-bar model selector (`gpt-oss-120b`, `gemma-4-31b`), API key modal with peek toggle, empty-state starter prompt cards, toast notifications, custom thin scrollbar, message text selection, per-message copy button, and full Win32 Unicode clipboard copy/cut/paste
+- **Rich native Markdown, GFM Tables & LaTeX**: Zero-dependency single-pass parser supporting headings 1–6, nested bold/italic/strikethrough, inline code pills, clickable `http://`/`https://` links, coral-bordered blockquotes, ordered/unordered lists, horizontal rules, fenced code blocks with language headers, bordered auto-sized GFM tables with `<br>` support, balanced-brace LaTeX math normalization (`\frac`, `\underbrace`, Greek & math symbols), and keycap/emoji glyph normalization
+- **Direct streaming HTTPS**: Lazy-loaded `winhttp.dll` (respecting system proxy & Windows root certificates) with TLS 1.2/1.3, SSE delta streaming, JSON error extraction, and instant request-handle cancellation
+- **Lazy local history**: Compatible JSON format (`%LOCALAPPDATA%\DKChatebras\chats\index.json` + `<uuid>.json`) written atomically (`MoveFileExW` with `MOVEFILE_WRITE_THROUGH`) on a lazy background writer thread so disk I/O never stalls the UI — with automatic one-time migration of legacy `conversations\*.chat` files
+- **Credential storage**: Checks `CEREBRAS_API_KEY` environment variable first, then current-user Windows DPAPI-encrypted `%LOCALAPPDATA%\DKChatebras\credentials.dat` (100% compatible with previous Windows releases)
+
+## Keyboard shortcuts
+
+- `Enter` — Send message (`Shift+Enter` for newline)
+- `Ctrl+N` — New chat
+- `Ctrl+B` — Toggle sidebar
+- `Ctrl+K` — Open API key modal
+- `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+A` — Clipboard and selection in composer, key modal, or message selection
+- `PageUp` / `PageDown` — Scroll conversation
+- `Escape` — Close modal/dropdown, clear selection, or stop active generation
+- `Ctrl+Q` / `Alt+F4` — Quit
+
+## Benchmarks vs previous C++17 / RichEdit build (`v3`)
+
+Measured on Windows x86_64 with isolated `LOCALAPPDATA` / `DKCHATEBRAS_DATA_DIR`:
+
+| Metric | Old C++17 / RichEdit (`v3`) | New Native Zig / Win32 (`v5`) | Improvement |
+| --- | ---: | ---: | ---: |
+| Release executable size | 399.5 KiB | **284.0 KiB** | **29% smaller** |
+| Direct PE imported DLLs | 9 (`comctl32`, `crypt32`, `dwmapi`, `gdi32`, `kernel32`, `ole32`, `shell32`, `user32`, `winhttp`) | **4** (`kernel32`, `user32`, `gdi32`, `ntdll`) | Lazy-loaded optional DLLs |
+| Loaded runtime DLLs (idle) | 45 | **33** | **12 fewer DLLs** |
+| Startup to visible window (median, 5 runs) | 100.4 ms | **62.5 ms** | **1.6× faster** |
+| Idle Working Set (median) | 14.75 MiB | **14.02 MiB** | Lower working set |
+| Idle threads | 2 | **2** | Lazy background writer |
+| Markdown parse (2,000 iters, rich doc) | — | **6.56 µs/iter (126.9 MB/s)** | Single-pass native parser |
+| Markdown parse + full wrap/table layout | — | **20.37 µs/iter (40.8 MB/s)** | Faster than Linux v4 (40.4 MB/s) |
 
 ## Quick install via Scoop
 
@@ -31,42 +57,39 @@ scoop bucket add dkchatebras https://github.com/MANICX100/DKChatebras && scoop i
 
 *(Don't have [Scoop](https://scoop.sh/) yet? Install it first in PowerShell with `irm get.scoop.sh | iex`.)*
 
-## Requirements (building from source)
+## Build from source
 
-- Windows 7 SP1 or later
-- TLS 1.2 support enabled on Windows 7 (current servicing updates are required for Cerebras HTTPS)
-- Visual Studio 2022 Build Tools with the C++ x64 workload
-- CMake 3.20 or newer
-- A Cerebras API key
+### Requirements
 
-The executable targets the Windows 7 (`6.01`) subsystem and avoids statically importing Windows 10/11-only APIs. Visual styling gracefully falls back where newer DWM attributes are unavailable. Actual service connectivity on Windows 7 depends on its TLS/root-certificate updates; that limitation cannot be solved inside an application without bundling a TLS stack.
+- Windows 7 SP1 or later (TLS 1.2 updates required on Windows 7 to reach `api.cerebras.ai`)
+- [Zig 0.15.2](https://ziglang.org/download/) (no Visual Studio Build Tools or CMake required)
 
-## Build
+### Build, test, and benchmark
 
-From PowerShell:
+From PowerShell in `windows/`:
 
 ```powershell
-.\build.ps1 -Configuration Release
+.\build.ps1 -Configuration Release -Clean -Test
 ```
 
-For a clean rebuild:
+Or directly with Zig:
 
 ```powershell
-.\build.ps1 -Configuration Release -Clean
+zig build -Doptimize=ReleaseFast   # builds zig-out\bin\DKChatebras.exe
+zig build test                     # runs Markdown, LaTeX, GFM table, JSON, store, and DPAPI tests with leak detection
+zig build bench                    # runs Markdown parse + layout throughput benchmark
 ```
 
-Output:
+`build.ps1` copies the final release executable to:
 
 ```text
 build\bin\DKChatebras.exe
 ```
 
-The script uses `vswhere.exe` to verify MSVC Build Tools, configures an x64 Visual Studio build, and invokes CMake. CMake sets `MSVC_RUNTIME_LIBRARY` to the static multithreaded CRT.
-
 ## Data and privacy
 
-- Protected API key: `%LOCALAPPDATA%\DKChatebras\credentials.dat`
-- Conversations: `%LOCALAPPDATA%\DKChatebras\conversations\*.chat`
+- Protected API key: `%LOCALAPPDATA%\DKChatebras\credentials.dat` (current-user DPAPI, or `CEREBRAS_API_KEY` env var)
+- Conversations: `%LOCALAPPDATA%\DKChatebras\chats\index.json` + `<uuid>.json` (override base folder with `DKCHATEBRAS_DATA_DIR`)
 - Requests are sent directly to `https://api.cerebras.ai/v1/chat/completions` using Windows' configured WinHTTP proxy behavior.
 
 DPAPI binds the credential ciphertext to the current Windows user profile. Conversation text itself is stored locally but is not encrypted. Prompt history is sent to Cerebras when requesting a completion.

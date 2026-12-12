@@ -11,7 +11,7 @@
 [![Issues](https://img.shields.io/github/issues/MANICX100/DKChatebras?style=flat-square)](https://github.com/MANICX100/DKChatebras/issues)
 
 [![Linux](https://img.shields.io/badge/Linux-C17%20%7C%20X11%20%2B%20FreeType2-FCC624?style=flat-square&logo=linux&logoColor=black)](linux/README.md)
-[![Windows](https://img.shields.io/badge/Windows-C%2B%2B17%20%7C%20Win32-0078D6?style=flat-square&logo=windows&logoColor=white)](windows/README.md)
+[![Windows](https://img.shields.io/badge/Windows-Zig%20%7C%20Win32%20DIB-0078D6?style=flat-square&logo=windows&logoColor=white)](windows/README.md)
 [![Scoop](https://img.shields.io/badge/Scoop-dkchatebras-0078D6?style=flat-square&logo=windows&logoColor=white)](bucket/dkchatebras.json)
 [![Android](https://img.shields.io/badge/Android-Java%20%7C%20API%2023--37-3DDC84?style=flat-square&logo=android&logoColor=black)](android/README.md)
 [![Web](https://img.shields.io/badge/Web-Vanilla%20JS%20%2F%20HTML%20%2F%20CSS-F7DF1E?style=flat-square&logo=javascript&logoColor=black)](https://manicx100.github.io/DKChatebras/)
@@ -66,7 +66,7 @@ Cerebras uses **prepaid pay-as-you-go credits** (similar to topping up a gift ca
 
 ### 4. Paste your key into DKChatebras
 - **Linux:** Click the key icon in the top bar (or press `Ctrl+K`), paste your key, and click **Save Key** (or set the `CEREBRAS_API_KEY` environment variable).
-- **Windows:** Open the API key settings in the app, paste your key, and save (encrypted with Windows DPAPI).
+- **Windows:** Click **API Key** in the top bar (or press `Ctrl+K`), paste your key, and click **Save Key** (encrypted with Windows DPAPI, or set the `CEREBRAS_API_KEY` environment variable).
 - **Android:** Tap **Key** in the top bar (or **Manage API key** in the drawer), paste your key, and save (encrypted in Android Keystore).
 - **Web:** Paste your key directly into the top-bar API key field.
 
@@ -110,13 +110,13 @@ See [`android/README.md`](android/README.md) for installation and architecture d
 
 ## Windows
 
-`windows/` contains a fully native C++17 Win32 application using GDI/RichEdit, WinHTTP, and DPAPI. It has no .NET, WebView, package-manager, or third-party runtime requirement.
+`windows/` contains a minimal, performance-first native Zig Win32 application using direct 32-bit DIBSection rendering, GDI TrueType glyph caching, lazy-loaded WinHTTP, and DPAPI — with full UI and feature parity with the Linux v4 edition and no Electron, WebView, .NET, RichEdit, or third-party runtime requirement.
 
-- Compatibility target: Windows 7 SP1 or later
-- Appearance: Windows 11 25H2-inspired dark, rounded, Segoe UI interface with graceful legacy fallback
-- API key: current-user Windows DPAPI encryption
-- Input: focused and accent-highlighted by default
-- Packaging: static MSVC runtime in one x64 executable
+- Footprint: **~284 KiB** stripped standalone x64 executable (4 direct system DLL imports, ~62.5 ms startup, ~14.0 MiB working set)
+- Compatibility target: Windows 7 SP1 or later (`subsystem 6.0`, no static Windows 8/10/11 imports)
+- Appearance: responsive dark interface with collapsible/overlay sidebar, bordered GFM tables, LaTeX math symbol normalization, fenced code containers, and Per-Monitor DPI scaling
+- API key: `CEREBRAS_API_KEY` env var or current-user Windows DPAPI encryption (compatible with previous Windows releases)
+- History: metadata index plus separate per-conversation JSON files written atomically on a lazy background writer thread (with automatic migration from legacy `.chat` files)
 - Release executable: `windows/build/bin/DKChatebras.exe`
 
 ### Quick install via Scoop

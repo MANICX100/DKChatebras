@@ -1,22 +1,42 @@
 param(
     [ValidateSet('Release','Debug')]
     [string]$Configuration = 'Release',
-    [switch]$Clean
+    [switch]$Clean,
+    [switch]$Test
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Build = Join-Path $Root 'build'
-$VsWhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-if (-not (Test-Path $VsWhere)) { throw 'Visual Studio Installer (vswhere.exe) was not found.' }
-$Vs = & $VsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if (-not $Vs) { throw 'MSVC x64 Build Tools were not found.' }
-if ($Clean -and (Test-Path $Build)) { Remove-Item $Build -Recurse -Force }
+$OutBinDir = Join-Path $Build 'bin'
 
-cmake -S $Root -B $Build -G 'Visual Studio 17 2022' -A x64
-if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
-cmake --build $Build --config $Configuration --parallel
-if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
-$Exe = Join-Path $Build "bin\DKChatebras.exe"
-if (-not (Test-Path $Exe)) { throw "Expected output was not produced: $Exe" }
-Write-Host "Built: $Exe"
+$Zig = Get-Command zig -ErrorAction SilentlyContinue
+if (-not $Zig) { throw 'Zig 0.15.2+ (zig.exe) was not found on PATH.' }
+
+Push-Location $Root
+try {
+    if ($Clean) {
+        foreach ($dir in @($Build, (Join-Path $Root 'zig-out'), (Join-Path $Root '.zig-cache'))) {
+            if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+        }
+    }
+
+    $OptFlag = if ($Configuration -eq 'Debug') { '-Doptimize=Debug' } else { '-Doptimize=ReleaseFast' }
+    & zig build $OptFlag
+    if ($LASTEXITCODE -ne 0) { throw 'Zig build failed.' }
+
+    if ($Test) {
+        & zig build test
+        if ($LASTEXITCODE -ne 0) { throw 'Zig tests failed.' }
+    }
+
+    $BuiltExe = Join-Path $Root 'zig-out\bin\DKChatebras.exe'
+    if (-not (Test-Path $BuiltExe)) { throw "Expected output was not produced: $BuiltExe" }
+
+    New-Item -ItemType Directory -Force -Path $OutBinDir | Out-Null
+    $DestExe = Join-Path $OutBinDir 'DKChatebras.exe'
+    Copy-Item -Force $BuiltExe $DestExe
+    Write-Host ("Built: {0} ({1:N1} KiB)" -f $DestExe, ((Get-Item $DestExe).Length / 1024))
+} finally {
+    Pop-Location
+}
