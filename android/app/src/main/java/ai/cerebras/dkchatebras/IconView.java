@@ -1,6 +1,7 @@
 package ai.cerebras.dkchatebras;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -18,10 +19,10 @@ final class IconView extends View {
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private Icon icon;
-    private int color;
+    private ColorStateList color;
     private float iconSizePx;
 
-    IconView(Context context, Icon icon, int color, int iconSizePx) {
+    IconView(Context context, Icon icon, ColorStateList color, int iconSizePx) {
         super(context);
         this.icon = icon;
         this.color = color;
@@ -39,19 +40,24 @@ final class IconView extends View {
         }
     }
 
-    void setColor(int color) {
+    void setColor(ColorStateList color) {
         if (this.color != color) {
             this.color = color;
             invalidate();
         }
     }
 
-    void setIconAndColor(Icon icon, int color) {
+    void setIconAndColor(Icon icon, ColorStateList color) {
         if (this.icon != icon || this.color != color) {
             this.icon = icon;
             this.color = color;
             invalidate();
         }
+    }
+
+    @Override protected void drawableStateChanged() {
+        super.drawableStateChanged();
+        invalidate();
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -65,9 +71,10 @@ final class IconView extends View {
         float fy = (h - s) * 0.5f;
         float t = Math.max(1.6f * getResources().getDisplayMetrics().density / 2f, s * 0.105f);
 
-        strokePaint.setColor(color);
+        int tint = color.getColorForState(getDrawableState(), color.getDefaultColor());
+        strokePaint.setColor(tint);
         strokePaint.setStrokeWidth(t);
-        fillPaint.setColor(color);
+        fillPaint.setColor(tint);
 
         switch (icon) {
             case BRAND: {

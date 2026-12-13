@@ -1,6 +1,10 @@
 package ai.cerebras.dkchatebras;
 
+import static ai.cerebras.dkchatebras.ThemeColors.pair;
+import static ai.cerebras.dkchatebras.ThemeColors.solid;
+
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -12,7 +16,7 @@ import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.TextPaint;
 import android.text.method.LinkMovementMethod;
-import android.text.style.ForegroundColorSpan;
+import android.text.style.CharacterStyle;
 import android.text.style.ReplacementSpan;
 import android.text.style.StrikethroughSpan;
 import android.text.style.StyleSpan;
@@ -32,23 +36,23 @@ import android.widget.TextView;
  * and bordered GFM tables) with 1:1 visual parity to Windows v5 and Linux v6.
  */
 final class MarkdownRenderer {
-    static final int COL_TEXT_BODY      = Color.rgb(220, 226, 233);
-    static final int COL_TEXT_HEADING   = Color.rgb(244, 247, 250);
-    static final int COL_TEXT_QUOTE     = Color.rgb(152, 164, 179);
-    static final int COL_TEXT_LINK      = Color.rgb(255, 138, 112);
-    static final int COL_TEXT_CODE      = Color.rgb(242, 192, 181);
-    static final int COL_TEXT_CODE_BLK  = Color.rgb(216, 224, 232);
-    static final int COL_TEXT_LANG      = Color.rgb(122, 136, 152);
-    static final int COL_CODE_PILL_BG   = Color.rgb(22, 29, 38);
-    static final int COL_CODE_PILL_BD   = Color.rgb(38, 48, 60);
-    static final int COL_CODE_BLK_BG    = Color.rgb(9, 13, 17);
-    static final int COL_CODE_BLK_BD    = Color.rgb(30, 38, 48);
-    static final int COL_CODE_HDR_LINE  = Color.rgb(22, 28, 36);
-    static final int COL_QUOTE_BAR      = Color.rgb(255, 91, 56);
-    static final int COL_HR_LINE        = Color.rgb(40, 49, 60);
-    static final int COL_TBL_BG         = Color.rgb(12, 16, 22);
-    static final int COL_TBL_HDR_BG     = Color.rgb(22, 28, 37);
-    static final int COL_TBL_LINE       = Color.rgb(36, 45, 56);
+    static final ColorStateList COL_TEXT_BODY       = pair(0xffdce2e9, 0xff253347);
+    static final ColorStateList COL_TEXT_HEADING    = pair(0xfff4f7fa, 0xff111b29);
+    static final ColorStateList COL_TEXT_QUOTE      = pair(0xff98a4b3, 0xff46596e);
+    static final ColorStateList COL_TEXT_LINK       = pair(0xffff8a70, 0xffad3012);
+    static final ColorStateList COL_TEXT_CODE       = pair(0xfff2c0b5, 0xff943218);
+    static final ColorStateList COL_TEXT_CODE_BLK   = pair(0xffd8e0e8, 0xff253347);
+    static final ColorStateList COL_TEXT_LANG       = pair(0xff7a8898, 0xff54657a);
+    static final ColorStateList COL_CODE_PILL_BG    = pair(0xff161d26, 0xffeef2f7);
+    static final ColorStateList COL_CODE_PILL_BD    = pair(0xff26303c, 0xffcfd9e5);
+    static final ColorStateList COL_CODE_BLK_BG     = pair(0xff090d11, 0xfff3f6fa);
+    static final ColorStateList COL_CODE_BLK_BD     = pair(0xff1e2630, 0xffcbd4df);
+    static final ColorStateList COL_CODE_HDR_LINE   = pair(0xff161c24, 0xffdfe5ec);
+    static final ColorStateList COL_QUOTE_BAR       = pair(0xffff5b38, 0xffc63716);
+    static final ColorStateList COL_HR_LINE         = pair(0xff28313c, 0xffc7d1dd);
+    static final ColorStateList COL_TBL_BG          = pair(0xff0c1016, 0xffffffff);
+    static final ColorStateList COL_TBL_HDR_BG      = pair(0xff161c25, 0xffeaf0f6);
+    static final ColorStateList COL_TBL_LINE        = pair(0xff242d38, 0xffcdd7e3);
 
     private static final int SPAN_FLAGS = Spannable.SPAN_EXCLUSIVE_EXCLUSIVE;
     private static final float[] HEADING_SP = {22f, 19.5f, 17.5f, 16f, 15f, 14f};
@@ -131,7 +135,7 @@ final class MarkdownRenderer {
                 }
                 case NativeMarkdown.BLK_HR: {
                     View hr = new View(ctx);
-                    hr.setBackgroundColor(COL_HR_LINE);
+                    hr.setBackground(solid(COL_HR_LINE));
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(d, 1)));
                     lp.topMargin = dp(d, 10);
@@ -187,7 +191,7 @@ final class MarkdownRenderer {
             box.addView(langTv, matchWrap());
 
             View div = new View(ctx);
-            div.setBackgroundColor(COL_CODE_HDR_LINE);
+            div.setBackground(solid(COL_CODE_HDR_LINE));
             box.addView(div, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(d, 1))));
         }
 
@@ -268,17 +272,17 @@ final class MarkdownRenderer {
         for (int r = 0; r < nrows; r++) {
             if (r > 0) {
                 View hline = new View(ctx);
-                hline.setBackgroundColor(COL_TBL_LINE);
+                hline.setBackground(solid(COL_TBL_LINE));
                 table.addView(hline, new TableLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, strokePx));
             }
             TableRow tr = new TableRow(ctx);
-            if (r == 0) tr.setBackgroundColor(COL_TBL_HDR_BG);
+            if (r == 0) tr.setBackground(solid(COL_TBL_HDR_BG));
 
             for (int c = 0; c < ncols; c++) {
                 if (c > 0) {
                     View vline = new View(ctx);
-                    vline.setBackgroundColor(COL_TBL_LINE);
+                    vline.setBackground(solid(COL_TBL_LINE));
                     tr.addView(vline, new TableRow.LayoutParams(strokePx, ViewGroup.LayoutParams.MATCH_PARENT));
                 }
                 int ci = cellStart + r * ncols + c;
@@ -345,7 +349,9 @@ final class MarkdownRenderer {
                 if (isSafeLink(url)) {
                     sb.setSpan(new StyledUrlSpan(url), rs, re, SPAN_FLAGS);
                 } else {
-                    sb.setSpan(new ForegroundColorSpan(COL_TEXT_LINK), rs, re, SPAN_FLAGS);
+                    sb.setSpan(new CharacterStyle() {
+                        @Override public void updateDrawState(TextPaint ds) { ds.setColor(ds.linkColor); }
+                    }, rs, re, SPAN_FLAGS);
                 }
             }
         }
@@ -355,7 +361,6 @@ final class MarkdownRenderer {
     private static void enableLinksIfPresent(TextView tv, SpannableStringBuilder sb) {
         if (sb.getSpans(0, sb.length(), URLSpan.class).length > 0) {
             tv.setMovementMethod(LinkMovementMethod.getInstance());
-            tv.setLinkTextColor(COL_TEXT_LINK);
         }
     }
 
@@ -366,9 +371,10 @@ final class MarkdownRenderer {
                 || "mailto".equalsIgnoreCase(scheme);
     }
 
-    private static TextView makeTextView(Context ctx, float sp, int color, Typeface tf, int style) {
+    private static TextView makeTextView(Context ctx, float sp, ColorStateList color, Typeface tf, int style) {
         TextView tv = new TextView(ctx);
         tv.setTextColor(color);
+        tv.setLinkTextColor(COL_TEXT_LINK);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         tv.setTypeface(tf, style);
         tv.setLineSpacing(dp(ctx.getResources().getDisplayMetrics().density, 3), 1.0f);
@@ -393,7 +399,7 @@ final class MarkdownRenderer {
         StyledUrlSpan(String url) { super(url); }
 
         @Override public void updateDrawState(TextPaint ds) {
-            ds.setColor(COL_TEXT_LINK);
+            ds.setColor(ds.linkColor);
             ds.setUnderlineText(true);
         }
     }
@@ -446,15 +452,16 @@ final class MarkdownRenderer {
             rect.set(x, rectTop, x + w, rectBot);
 
             bg.setStyle(Paint.Style.FILL);
-            bg.setColor(COL_CODE_PILL_BG);
+            int[] state = paint instanceof TextPaint ? ((TextPaint) paint).drawableState : null;
+            bg.setColor(COL_CODE_PILL_BG.getColorForState(state, COL_CODE_PILL_BG.getDefaultColor()));
             canvas.drawRoundRect(rect, radius, radius, bg);
 
             bg.setStyle(Paint.Style.STROKE);
             bg.setStrokeWidth(strokeW);
-            bg.setColor(COL_CODE_PILL_BD);
+            bg.setColor(COL_CODE_PILL_BD.getColorForState(state, COL_CODE_PILL_BD.getDefaultColor()));
             canvas.drawRoundRect(rect, radius, radius, bg);
 
-            tp.setColor(COL_TEXT_CODE);
+            tp.setColor(COL_TEXT_CODE.getColorForState(state, COL_TEXT_CODE.getDefaultColor()));
             canvas.drawText(text, start, end, x + padX, y, tp);
         }
     }

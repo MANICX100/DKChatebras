@@ -21,7 +21,7 @@
 [![Linux Startup](https://img.shields.io/badge/Linux%20startup-42.6%20ms-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
 [![Linux Parse+Layout](https://img.shields.io/badge/Linux%20parse%2Blayout-97.5%20MB%2Fs-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
 [![Linux Direct Libs](https://img.shields.io/badge/Linux%20direct%20libs-6-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
-[![Android APK](https://img.shields.io/badge/Android%20APK-227%20KiB%20release%20%2F%20298%20KiB%20debug-2ea44f?style=flat-square)](android/README.md#benchmarks-vs-previous-javalight-build-v1v5)
+[![Android APK](https://img.shields.io/badge/Android%20APK-227%20KiB%20release%20%2F%20351%20KiB%20debug-2ea44f?style=flat-square)](android/README.md#benchmarks-vs-previous-javalight-build-v1v5)
 [![Android Zig JNI](https://img.shields.io/badge/Android%20Zig%20JNI-115.8%20MB%2Fs-2ea44f?style=flat-square)](android/README.md#benchmarks-vs-previous-javalight-build-v1v5)
 [![Web Payload](https://img.shields.io/badge/Web%20payload-33.2%20KiB%20gzip-2ea44f?style=flat-square)](#web)
 [![Web Zig Wasm](https://img.shields.io/badge/Web%20Zig%20Wasm-59.4%20MB%2Fs-2ea44f?style=flat-square)](#web)
@@ -77,7 +77,7 @@ Cerebras uses **prepaid pay-as-you-go credits** (similar to topping up a gift ca
 
 Open the sidebar and choose **Light**, **Dark**, or **System** above the API key status. Dark keeps the original colors. System is the default and follows changes while the app is running. Each client remembers its own choice.
 
-The web app follows the browser's color preference. Windows follows the app color setting. Linux uses the XDG Settings portal through an optional `libsystemd` library. If the desktop setting is unavailable, the native apps fall back to dark. Android is unchanged.
+The web app follows the browser's color preference. Windows follows the app color setting. Linux uses the XDG Settings portal through an optional `libsystemd` library. If the desktop setting is unavailable, the native apps fall back to dark. Android follows the device night mode.
 
 ## Web
 
@@ -109,11 +109,13 @@ To rebuild `dkmd.wasm` from `web/native/src/*.zig` (requires Zig 0.16+):
 
 ## Android
 
-`android/` contains a fast, minimal native Android Views + **native Zig JNI** (`libdkmd.so`) application targeting Android 17 / API 37 with **full UI and feature parity with Windows v5 and Linux v6** — and no WebView, Compose, AndroidX, Kotlin stdlib, or third-party runtime dependencies.
+[Download the installable Android v9 APK](https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-android-debug.apk) (debug signed). The optimized release APK is unsigned and requires signing before installation.
 
-- Footprint: **~227 KiB** R8-shrunk release APK / **~298 KiB** debug APK (including zero-dependency, 16 KB-aligned Zig `libdkmd.so` for `arm64-v8a`, `armeabi-v7a`, `x86_64`, and `x86`)
+`android/` contains a fast, minimal native Android Views + **native Zig JNI** (`libdkmd.so`) application targeting Android 17 / API 37 with no WebView, Compose, AndroidX, Kotlin stdlib, or third-party runtime dependencies.
+
+- Footprint: **~227 KiB** R8-shrunk release APK / **~351 KiB** debug APK (including zero-dependency, 16 KB-aligned Zig `libdkmd.so` for `arm64-v8a`, `armeabi-v7a`, `x86_64`, and `x86`)
 - Minimum: Android 6.0 / API 23 (earliest practical baseline for native Android Keystore AES-GCM key generation)
-- Appearance: identical dark palette, 12 custom vector icons, responsive docked sidebar (`>= 740dp`) / overlay drawer (`< 740dp`), empty-state starter cards, custom dark model dropdown & API key modal with eye peek toggle, per-message copy button, fenced code containers with language headers, LaTeX math symbols, and bordered GFM tables
+- Appearance: Light, Dark, and System themes, 12 custom vector icons, responsive docked sidebar (`>= 740dp`) / overlay drawer (`< 740dp`), empty-state starter cards, custom model dropdown & API key modal with eye peek toggle, per-message copy button, fenced code containers with language headers, LaTeX math symbols, and bordered GFM tables
 - Native Zig Markdown JNI: parses rich Markdown + LaTeX + GFM tables at **115.8 MB/s** (`7.19 µs/iter`) with zero libc dependencies
 - Streaming feedback: 60 fps batched streaming updates with blinking coral cursor and subtle system-controlled haptic ticks throttled to 80 ms
 - History: private metadata index plus separate atomic JSON chat files

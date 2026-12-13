@@ -1,10 +1,15 @@
 package ai.cerebras.dkchatebras;
 
+import static ai.cerebras.dkchatebras.ThemeColors.INHERIT_THEME;
+import static ai.cerebras.dkchatebras.ThemeColors.pair;
+import static ai.cerebras.dkchatebras.ThemeColors.solid;
+
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -45,31 +50,32 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    // Color Palette (100% parity with Windows v5 & Linux v6)
-    private static final int COL_BG            = Color.rgb(8, 11, 15);
-    private static final int COL_SIDEBAR       = Color.rgb(12, 16, 21);
-    private static final int COL_TOPBAR        = Color.rgb(10, 14, 19);
-    private static final int COL_CARD          = Color.rgb(17, 22, 29);
-    private static final int COL_CARD_HOVER    = Color.rgb(23, 30, 39);
-    private static final int COL_USER_CARD     = Color.rgb(24, 20, 24);
-    private static final int COL_USER_BORDER   = Color.rgb(58, 37, 36);
-    private static final int COL_COMPOSER      = Color.rgb(15, 20, 27);
-    private static final int COL_INPUT_BG      = Color.rgb(10, 14, 19);
-    private static final int COL_BORDER        = Color.rgb(30, 38, 48);
-    private static final int COL_BORDER_SOFT   = Color.rgb(22, 28, 36);
-    private static final int COL_TEXT          = Color.rgb(241, 244, 247);
-    private static final int COL_TEXT_SUB      = Color.rgb(142, 154, 168);
-    private static final int COL_TEXT_DIM      = Color.rgb(92, 104, 118);
-    private static final int COL_ACCENT        = Color.rgb(255, 91, 56);
-    private static final int COL_SUCCESS       = Color.rgb(100, 215, 149);
-    private static final int COL_DANGER        = Color.rgb(224, 79, 79);
+    private static final ColorStateList COL_WHITE = ColorStateList.valueOf(Color.WHITE);
+    private static final ColorStateList COL_SELECTED = pair(0xff181f29, 0xffe1e9f3);
+    private static final ColorStateList COL_BG              = pair(0xff080b0f, 0xfffafbfc);
+    private static final ColorStateList COL_SIDEBAR         = pair(0xff0c1015, 0xfff0f3f7);
+    private static final ColorStateList COL_TOPBAR          = pair(0xff0a0e13, 0xffffffff);
+    private static final ColorStateList COL_CARD            = pair(0xff11161d, 0xffffffff);
+    private static final ColorStateList COL_CARD_HOVER      = pair(0xff171e27, 0xffe7edf4);
+    private static final ColorStateList COL_USER_CARD       = pair(0xff181418, 0xfffff2ed);
+    private static final ColorStateList COL_USER_BORDER     = pair(0xff3a2524, 0xfff2c4b6);
+    private static final ColorStateList COL_COMPOSER        = pair(0xff0f141b, 0xffffffff);
+    private static final ColorStateList COL_INPUT_BG        = pair(0xff0a0e13, 0xfff6f8fb);
+    private static final ColorStateList COL_BORDER          = pair(0xff1e2630, 0xffcbd4df);
+    private static final ColorStateList COL_BORDER_SOFT     = pair(0xff161c24, 0xffdfe5ec);
+    private static final ColorStateList COL_TEXT            = pair(0xfff1f4f7, 0xff182231);
+    private static final ColorStateList COL_TEXT_SUB        = pair(0xff8e9aa8, 0xff47586b);
+    private static final ColorStateList COL_TEXT_DIM        = pair(0xff5c6876, 0xff596a7e);
+    private static final ColorStateList COL_ACCENT          = pair(0xffff5b38, 0xffc63716);
+    private static final ColorStateList COL_SUCCESS         = pair(0xff64d795, 0xff147546);
+    private static final ColorStateList COL_DANGER          = pair(0xffe04f4f, 0xffbb3038);
     private static final int COL_SCRIM         = Color.argb(150, 0, 0, 0);
-    private static final int COL_ACTIVE_ROW    = Color.rgb(22, 29, 38);
-    private static final int COL_MENU_BG       = Color.rgb(18, 24, 32);
-    private static final int COL_MODAL_BG      = Color.rgb(16, 21, 28);
-    private static final int COL_TOAST_BG      = Color.rgb(25, 33, 44);
-    private static final int COL_SEND_DISABLED = Color.rgb(28, 35, 44);
-    private static final int COL_TRASH_DIM     = Color.rgb(56, 64, 74);
+    private static final ColorStateList COL_ACTIVE_ROW      = pair(0xff161d26, 0xffdbe4ef);
+    private static final ColorStateList COL_MENU_BG         = pair(0xff121820, 0xffffffff);
+    private static final ColorStateList COL_MODAL_BG        = pair(0xff10151c, 0xffffffff);
+    private static final ColorStateList COL_TOAST_BG        = pair(0xff19212c, 0xffe4ebf4);
+    private static final ColorStateList COL_SEND_DISABLED   = pair(0xff1c232c, 0xffe1e7ef);
+    private static final ColorStateList COL_TRASH_DIM       = pair(0xff38404a, 0xff97a4b4);
 
     private static final int SIDEBAR_WIDTH_DP     = 268;
     private static final int TOPBAR_HEIGHT_DP     = 54;
@@ -101,6 +107,10 @@ public final class MainActivity extends Activity {
     private boolean generating = false;
     private boolean destroyed = false;
     private boolean hasApiKey = false;
+    private static final String[] THEMES = {"Light", "Dark", "System"};
+    private final TextView[] themeButtons = new TextView[THEMES.length];
+    private String themeChoice;
+    private int lastWidthDp, lastHeightDp;
     private boolean sidebarCollapsed = true;
     private boolean sidebarOpen = false;
     private boolean autoScroll = true;
@@ -188,8 +198,12 @@ public final class MainActivity extends Activity {
         sidebarCollapsed = widthDp < COLLAPSE_BREAKPT_DP;
         sidebarOpen = !sidebarCollapsed;
 
+        themeChoice = getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "System");
+        Configuration config = getResources().getConfiguration();
+        lastWidthDp = config.screenWidthDp;
+        lastHeightDp = config.screenHeightDp;
         buildInterface();
-        configureSystemBars();
+        applyTheme(config);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -199,27 +213,45 @@ public final class MainActivity extends Activity {
         loadInitialData();
     }
 
+    private void applyTheme(Configuration config) {
+        boolean light = "Light".equals(themeChoice) || ("System".equals(themeChoice)
+                && (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_NO);
+        root.setActivated(light);
+        for (int i = 0; i < THEMES.length; i++) {
+            TextView button = themeButtons[i];
+            boolean active = THEMES[i].equals(themeChoice);
+            button.setSelected(active);
+            button.setTextColor(active ? COL_ACCENT : COL_TEXT_SUB);
+            button.setBackground(roundRect(COL_CARD, 7, active ? COL_ACCENT : COL_BORDER, 1));
+        }
+        configureSystemBars(light);
+        if (generating) paintStreamingView();
+    }
+
     @SuppressWarnings("deprecation")
-    private void configureSystemBars() {
-        getWindow().setStatusBarColor(COL_BG);
-        getWindow().setNavigationBarColor(COL_BG);
+    private void configureSystemBars(boolean light) {
+        int surface = COL_BG.getColorForState(root.getDrawableState(), COL_BG.getDefaultColor());
+        getWindow().setStatusBarColor(surface);
+        getWindow().setNavigationBarColor(Build.VERSION.SDK_INT >= 26 ? surface : COL_BG.getDefaultColor());
         View decor = getWindow().getDecorView();
         if (decor == null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController ctrl = decor.getWindowInsetsController();
             if (ctrl != null) {
-                ctrl.setSystemBarsAppearance(0,
-                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
-                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                int bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                ctrl.setSystemBarsAppearance(light ? bars : 0, bars);
             }
         } else {
-            decor.setSystemUiVisibility(0);
+            int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility(light ? flags : 0);
         }
     }
 
     private void buildInterface() {
         root = new FrameLayout(this);
-        root.setBackgroundColor(COL_BG);
+        root.setBackground(solid(COL_BG));
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             int top, bottom, left, right;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -251,7 +283,7 @@ public final class MainActivity extends Activity {
 
         mainColumn = new LinearLayout(this);
         mainColumn.setOrientation(LinearLayout.VERTICAL);
-        mainColumn.setBackgroundColor(COL_BG);
+        mainColumn.setBackground(solid(COL_BG));
         shellRow.addView(mainColumn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         mainColumn.addView(buildTopbar(), new LinearLayout.LayoutParams(
@@ -262,7 +294,7 @@ public final class MainActivity extends Activity {
         messageScroll.setFillViewport(true);
         messageScroll.setClipToPadding(false);
         messageScroll.setVerticalScrollBarEnabled(true);
-        messageScroll.setBackgroundColor(COL_BG);
+        messageScroll.setBackground(solid(COL_BG));
         messageScroll.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
             View child = messageScroll.getChildAt(0);
             if (child != null) {
@@ -274,6 +306,7 @@ public final class MainActivity extends Activity {
         FrameLayout chatCenterWrap = new FrameLayout(this);
         messageList = new MaxWidthLinearLayout(this, dp(MAX_CHAT_COL_DP));
         messageList.setOrientation(LinearLayout.VERTICAL);
+        messageList.setOnHierarchyChangeListener(INHERIT_THEME);
         messageList.setPadding(dp(12), dp(12), dp(12), dp(12));
         FrameLayout.LayoutParams listLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL);
@@ -326,7 +359,7 @@ public final class MainActivity extends Activity {
     private View buildTopbar() {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setBackgroundColor(COL_TOPBAR);
+        outer.setBackground(solid(COL_TOPBAR));
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
@@ -425,7 +458,7 @@ public final class MainActivity extends Activity {
         outer.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         View divider = new View(this);
-        divider.setBackgroundColor(COL_BORDER_SOFT);
+        divider.setBackground(solid(COL_BORDER_SOFT));
         outer.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
         return outer;
     }
@@ -433,7 +466,7 @@ public final class MainActivity extends Activity {
     private LinearLayout buildSidebarPanel() {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.HORIZONTAL);
-        outer.setBackgroundColor(COL_SIDEBAR);
+        outer.setBackground(solid(COL_SIDEBAR));
         outer.setClickable(true);
 
         LinearLayout panel = new LinearLayout(this);
@@ -482,7 +515,7 @@ public final class MainActivity extends Activity {
 
         // History heading
         TextView convHdr = new TextView(this);
-        convHdr.setText("CONVERSATIONS");
+        convHdr.setText(R.string.conversations);
         convHdr.setTextColor(COL_TEXT_DIM);
         convHdr.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
         convHdr.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
@@ -495,13 +528,37 @@ public final class MainActivity extends Activity {
         histScroll.setFillViewport(true);
         historyList = new LinearLayout(this);
         historyList.setOrientation(LinearLayout.VERTICAL);
+        historyList.setOnHierarchyChangeListener(INHERIT_THEME);
         historyList.setPadding(dp(10), 0, dp(10), dp(8));
         histScroll.addView(historyList, matchWrapFrame());
         panel.addView(histScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        LinearLayout themes = new LinearLayout(this);
+        themes.setPadding(dp(12), dp(8), dp(12), dp(12));
+        for (int i = 0; i < THEMES.length; i++) {
+            String choice = THEMES[i];
+            TextView button = new TextView(this);
+            themeButtons[i] = button;
+            button.setText(choice);
+            button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            button.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+            button.setGravity(Gravity.CENTER);
+            button.setFocusable(true);
+            button.setOnClickListener(v -> {
+                if (choice.equals(themeChoice)) return;
+                themeChoice = choice;
+                getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("theme", choice).apply();
+                applyTheme(getResources().getConfiguration());
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1f);
+            lp.setMargins(dp(2), 0, dp(2), 0);
+            themes.addView(button, lp);
+        }
+        panel.addView(themes, matchWrap());
+
         // Sidebar footer (status dot + Cerebras Ready / API Key Needed + model)
         View footDiv = new View(this);
-        footDiv.setBackgroundColor(COL_BORDER_SOFT);
+        footDiv.setBackground(solid(COL_BORDER_SOFT));
         LinearLayout.LayoutParams fdLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
         fdLp.setMargins(dp(14), 0, dp(14), 0);
         panel.addView(footDiv, fdLp);
@@ -542,7 +599,7 @@ public final class MainActivity extends Activity {
         outer.addView(panel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         View rightBorder = new View(this);
-        rightBorder.setBackgroundColor(COL_BORDER_SOFT);
+        rightBorder.setBackground(solid(COL_BORDER_SOFT));
         outer.addView(rightBorder, new LinearLayout.LayoutParams(Math.max(1, dp(1)), ViewGroup.LayoutParams.MATCH_PARENT));
 
         return outer;
@@ -604,7 +661,7 @@ public final class MainActivity extends Activity {
 
     private View buildComposerArea() {
         FrameLayout wrap = new FrameLayout(this);
-        wrap.setBackgroundColor(COL_BG);
+        wrap.setBackground(solid(COL_BG));
         wrap.setPadding(dp(12), dp(6), dp(12), dp(12));
 
         composerBox = new MaxWidthLinearLayout(this, dp(MAX_CHAT_COL_DP));
@@ -678,6 +735,7 @@ public final class MainActivity extends Activity {
 
         modelMenuCard = new LinearLayout(this);
         modelMenuCard.setOrientation(LinearLayout.VERTICAL);
+        modelMenuCard.setOnHierarchyChangeListener(INHERIT_THEME);
         modelMenuCard.setPadding(dp(6), dp(6), dp(6), dp(6));
         modelMenuCard.setBackground(roundRect(COL_MENU_BG, 10, COL_BORDER, 1));
         modelMenuCard.setElevation(dp(12));
@@ -716,7 +774,7 @@ public final class MainActivity extends Activity {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(10), dp(8), dp(10), dp(8));
-            if (sel) row.setBackground(roundRect(Color.rgb(24, 31, 41), 6, Color.TRANSPARENT, 0));
+            if (sel) row.setBackground(roundRect(COL_SELECTED, 6, null, 0));
             row.setClickable(true);
             row.setFocusable(true);
             row.setOnClickListener(v -> {
@@ -852,7 +910,7 @@ public final class MainActivity extends Activity {
         cancelBtn.setOnClickListener(v -> closeKeyModal());
         actions.addView(cancelBtn, new LinearLayout.LayoutParams(dp(78), dp(36)));
 
-        TextView saveBtn = modalButton("Save Key", Color.WHITE, COL_ACCENT, Color.TRANSPARENT, true);
+        TextView saveBtn = modalButton("Save Key", COL_WHITE, COL_ACCENT, null, true);
         saveBtn.setOnClickListener(v -> actionSaveKey());
         LinearLayout.LayoutParams savLp = new LinearLayout.LayoutParams(dp(92), dp(36));
         savLp.setMarginStart(dp(8));
@@ -866,14 +924,14 @@ public final class MainActivity extends Activity {
         return overlay;
     }
 
-    private TextView modalButton(String label, int textColor, int bgColor, int strokeColor, boolean bold) {
+    private TextView modalButton(String label, ColorStateList textColor, ColorStateList bgColor, ColorStateList strokeColor, boolean bold) {
         TextView tv = new TextView(this);
         tv.setText(label);
         tv.setTextColor(textColor);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         tv.setTypeface(Typeface.SANS_SERIF, bold ? Typeface.BOLD : Typeface.NORMAL);
         tv.setGravity(Gravity.CENTER);
-        tv.setBackground(roundRect(bgColor, 8, strokeColor, strokeColor == Color.TRANSPARENT ? 0 : 1));
+        tv.setBackground(roundRect(bgColor, 8, strokeColor, strokeColor == null ? 0 : 1));
         tv.setClickable(true);
         tv.setFocusable(true);
         return tv;
@@ -1136,7 +1194,8 @@ public final class MainActivity extends Activity {
         if (generating && streamCaretVisible) {
             int s = sb.length();
             sb.append(" ");
-            sb.setSpan(new BackgroundColorSpan(COL_ACCENT), s, s + 1, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
+            int accent = COL_ACCENT.getColorForState(root.getDrawableState(), COL_ACCENT.getDefaultColor());
+            sb.setSpan(new BackgroundColorSpan(accent), s, s + 1, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         activeStreamView.setText(sb);
         scrollToBottomIfAuto();
@@ -1341,7 +1400,7 @@ public final class MainActivity extends Activity {
         copyBtn.setOnClickListener(v -> {
             copyToClipboard(msg.content);
             copyIcon.setIconAndColor(IconView.Icon.CHECK, COL_SUCCESS);
-            copyBtn.setBackground(roundRect(COL_CARD_HOVER, 5, Color.TRANSPARENT, 0));
+            copyBtn.setBackground(roundRect(COL_CARD_HOVER, 5, null, 0));
             showToast("Copied message to clipboard");
             mainHandler.postDelayed(() -> {
                 if (!destroyed) {
@@ -1357,6 +1416,7 @@ public final class MainActivity extends Activity {
         LinearLayout body = new LinearLayout(this);
         body.setTag("msg_body");
         body.setOrientation(LinearLayout.VERTICAL);
+        body.setOnHierarchyChangeListener(INHERIT_THEME);
         LinearLayout.LayoutParams bodyLp = matchWrap();
         bodyLp.topMargin = dp(4);
         card.addView(body, bodyLp);
@@ -1420,11 +1480,11 @@ public final class MainActivity extends Activity {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(4), dp(6), dp(6), dp(6));
-            if (active) row.setBackground(roundRect(COL_ACTIVE_ROW, 8, Color.TRANSPARENT, 0));
+            if (active) row.setBackground(roundRect(COL_ACTIVE_ROW, 8, null, 0));
 
             // 3dp coral active indicator bar
             View bar = new View(this);
-            if (active) bar.setBackground(roundRect(COL_ACCENT, 2, Color.TRANSPARENT, 0));
+            if (active) bar.setBackground(roundRect(COL_ACCENT, 2, null, 0));
             LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(dp(3), dp(30));
             barLp.setMarginEnd(dp(8));
             row.addView(bar, barLp);
@@ -1488,13 +1548,13 @@ public final class MainActivity extends Activity {
         composer.setEnabled(!generating);
 
         if (generating) {
-            sendBtn.setBackground(roundRect(COL_DANGER, 9, Color.TRANSPARENT, 0));
-            sendIcon.setIconAndColor(IconView.Icon.STOP, Color.WHITE);
+            sendBtn.setBackground(roundRect(COL_DANGER, 9, null, 0));
+            sendIcon.setIconAndColor(IconView.Icon.STOP, COL_WHITE);
             sendBtn.setContentDescription("Stop generation");
         } else {
             boolean hasText = composer.getText() != null && composer.getText().length() > 0;
-            sendBtn.setBackground(roundRect(hasText ? COL_ACCENT : COL_SEND_DISABLED, 9, Color.TRANSPARENT, 0));
-            sendIcon.setIconAndColor(IconView.Icon.SEND, hasText ? Color.WHITE : COL_TEXT_DIM);
+            sendBtn.setBackground(roundRect(hasText ? COL_ACCENT : COL_SEND_DISABLED, 9, null, 0));
+            sendIcon.setIconAndColor(IconView.Icon.SEND, hasText ? COL_WHITE : COL_TEXT_DIM);
             sendBtn.setContentDescription("Send message");
         }
     }
@@ -1552,7 +1612,7 @@ public final class MainActivity extends Activity {
         return oneLine.length() <= 48 ? oneLine : oneLine.substring(0, 48);
     }
 
-    private FrameLayout iconButton(IconView.Icon icon, int color, int iconDp, int boxDp, String desc) {
+    private FrameLayout iconButton(IconView.Icon icon, ColorStateList color, int iconDp, int boxDp, String desc) {
         FrameLayout fl = new FrameLayout(this);
         fl.setClickable(true);
         fl.setFocusable(true);
@@ -1563,20 +1623,18 @@ public final class MainActivity extends Activity {
         return fl;
     }
 
-    private GradientDrawable roundRect(int fillColor, int radiusDp, int strokeColor, int strokeDp) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(fillColor);
+    private GradientDrawable roundRect(ColorStateList fillColor, int radiusDp, ColorStateList strokeColor, int strokeDp) {
+        GradientDrawable d = solid(fillColor);
         d.setCornerRadius(dp(radiusDp));
-        if (strokeDp > 0 && strokeColor != Color.TRANSPARENT) {
+        if (strokeDp > 0 && strokeColor != null) {
             d.setStroke(Math.max(1, dp(strokeDp)), strokeColor);
         }
         return d;
     }
 
-    private GradientDrawable circle(int fillColor) {
-        GradientDrawable d = new GradientDrawable();
+    private GradientDrawable circle(ColorStateList fillColor) {
+        GradientDrawable d = solid(fillColor);
         d.setShape(GradientDrawable.OVAL);
-        d.setColor(fillColor);
         return d;
     }
 
@@ -1606,6 +1664,10 @@ public final class MainActivity extends Activity {
 
     @Override public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if ("System".equals(themeChoice)) applyTheme(newConfig);
+        if (lastWidthDp == newConfig.screenWidthDp && lastHeightDp == newConfig.screenHeightDp) return;
+        lastWidthDp = newConfig.screenWidthDp;
+        lastHeightDp = newConfig.screenHeightDp;
         int widthDp = Math.round(getResources().getDisplayMetrics().widthPixels / density());
         boolean narrow = widthDp < COLLAPSE_BREAKPT_DP;
         if (narrow != sidebarCollapsed) {
