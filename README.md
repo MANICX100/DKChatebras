@@ -17,13 +17,13 @@
 [![Web](https://img.shields.io/badge/Web-Zig%20Wasm%20%2B%20Vanilla%20JS-F7DF1E?style=flat-square&logo=webassembly&logoColor=black)](https://manicx100.github.io/DKChatebras/)
 [![Linux License](https://img.shields.io/badge/Linux%20license-GPL--3.0--or--later-blue?style=flat-square&logo=gnu&logoColor=white)](linux/COPYING)
 
-[![Linux Binary](https://img.shields.io/badge/Linux%20binary-188%20KiB-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
+[![Linux Binary](https://img.shields.io/badge/Linux%20binary-204%20KiB-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
 [![Linux Startup](https://img.shields.io/badge/Linux%20startup-42.6%20ms-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
 [![Linux Parse+Layout](https://img.shields.io/badge/Linux%20parse%2Blayout-97.5%20MB%2Fs-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
 [![Linux Direct Libs](https://img.shields.io/badge/Linux%20direct%20libs-6-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
 [![Android APK](https://img.shields.io/badge/Android%20APK-227%20KiB%20release%20%2F%20298%20KiB%20debug-2ea44f?style=flat-square)](android/README.md#benchmarks-vs-previous-javalight-build-v1v5)
 [![Android Zig JNI](https://img.shields.io/badge/Android%20Zig%20JNI-115.8%20MB%2Fs-2ea44f?style=flat-square)](android/README.md#benchmarks-vs-previous-javalight-build-v1v5)
-[![Web Payload](https://img.shields.io/badge/Web%20payload-32.3%20KiB%20gzip-2ea44f?style=flat-square)](#web)
+[![Web Payload](https://img.shields.io/badge/Web%20payload-33.2%20KiB%20gzip-2ea44f?style=flat-square)](#web)
 [![Web Zig Wasm](https://img.shields.io/badge/Web%20Zig%20Wasm-59.4%20MB%2Fs-2ea44f?style=flat-square)](#web)
 [![No Electron or WebView](https://img.shields.io/badge/Electron%20%2F%20WebView-none-ff5b38?style=flat-square)](#dkchatebras)
 [![Cerebras API](https://img.shields.io/badge/API-Cerebras%20SSE-7c3aed?style=flat-square)](https://cerebras.ai/)
@@ -73,9 +73,15 @@ Cerebras uses **prepaid pay-as-you-go credits** (similar to topping up a gift ca
 - **Android:** Tap **API Key** in the top bar (or the status footer in the sidebar), paste your key, and tap **Save Key** (encrypted in Android Keystore).
 - **Web:** Click **API Key** in the top bar (or press `Ctrl+K`), paste your key, and click **Save Key** (saved in browser `localStorage`).
 
+## Theme
+
+Open the sidebar and choose **Light**, **Dark**, or **System** above the API key status. Dark keeps the original colors. System is the default and follows changes while the app is running. Each client remembers its own choice.
+
+The web app follows the browser's color preference. Windows follows the app color setting. Linux uses the XDG Settings portal through an optional `libsystemd` library. If the desktop setting is unavailable, the native apps fall back to dark. Android is unchanged.
+
 ## Web
 
-The root `index.html`, `styles.css`, `app.js`, and **native Zig WebAssembly engine** (`dkmd.wasm`) implement the web edition with **full UI and feature parity with Windows v5, Linux v6, and Android v7** — and **zero third-party JS dependencies** (`marked` and `DOMPurify` removed).
+The root `index.html`, `styles.css`, `light.css`, `app.js`, and **native Zig WebAssembly engine** (`dkmd.wasm`) implement the web edition with **zero third-party JS dependencies** (`marked` and `DOMPurify` removed).
 
 ```sh
 python -m http.server 8080
@@ -126,9 +132,9 @@ See [`android/README.md`](android/README.md) for installation, native Zig JNI bu
 
 `windows/` contains a minimal, performance-first native Zig Win32 application using direct 32-bit DIBSection rendering, GDI TrueType glyph caching, lazy-loaded WinHTTP, and DPAPI — with full UI and feature parity with the Linux v4 edition and no Electron, WebView, .NET, RichEdit, or third-party runtime requirement.
 
-- Footprint: **~284 KiB** stripped standalone x64 executable (4 direct system DLL imports, ~62.5 ms startup, ~14.0 MiB working set)
+- Footprint: **~284 KiB** stripped standalone x64 executable (5 direct system DLL imports)
 - Compatibility target: Windows 7 SP1 or later (`subsystem 6.0`, no static Windows 8/10/11 imports)
-- Appearance: responsive dark interface with collapsible/overlay sidebar, bordered GFM tables, LaTeX math symbol normalization, fenced code containers, and Per-Monitor DPI scaling
+- Appearance: responsive light and dark interface with collapsible/overlay sidebar, bordered GFM tables, LaTeX math symbol normalization, fenced code containers, and Per-Monitor DPI scaling
 - API key: `CEREBRAS_API_KEY` env var or current-user Windows DPAPI encryption (compatible with previous Windows releases)
 - History: metadata index plus separate per-conversation JSON files written atomically on a lazy background writer thread (with automatic migration from legacy `.chat` files)
 - Release executable: `windows/build/bin/DKChatebras.exe`
@@ -163,8 +169,8 @@ Windows 7 requires current TLS 1.2 and root-certificate servicing to reach the C
 
 `linux/` contains a minimal, performance-first native C17 Linux client using direct X11 (MIT-SHM), FreeType2, Fontconfig, and lazy-loaded system OpenSSL — with no Electron, WebView, GTK, Qt, or GLib runtime.
 
-- Footprint: **~188 KiB** stripped standalone executable (6 direct shared libraries, ~42.6 ms startup, 1 idle thread, 97.5 MB/s parse+layout)
-- Appearance: responsive dark interface with HiDPI (`Xft.dpi`/`DK_DPI`) scaling, collapsible/overlay sidebar, programmatic `_NET_WM_ICON` brand icon, composer vertical scrolling, focus-aware caret/border pausing, bordered GFM tables, LaTeX math symbol normalization, and fenced code containers
+- Footprint: **~204 KiB** stripped standalone executable (6 direct shared libraries)
+- Appearance: responsive light and dark interface with HiDPI (`Xft.dpi`/`DK_DPI`) scaling, collapsible/overlay sidebar, programmatic `_NET_WM_ICON` brand icon, composer vertical scrolling, focus-aware caret/border pausing, bordered GFM tables, LaTeX math symbol normalization, and fenced code containers
 - API key: `CEREBRAS_API_KEY` env var, Secret Service (`secret-tool`), or `0600` local config fallback
 - History: metadata index plus separate per-conversation JSON files written asynchronously on a lazy background writer thread (100% compatible with previous Linux versions)
 
@@ -175,13 +181,13 @@ Privileged commands below use [`doas`](https://wiki.archlinux.org/title/Doas) ([
 Install directly into `/usr/local/bin/dkchatebras` with `doas`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v6/DKChatebras-v6-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 Or with `sudo`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v6/DKChatebras-v6-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 ### Build from source
@@ -198,7 +204,7 @@ make bench
 Build standalone release binary and portable `.tar.gz` bundle:
 
 ```sh
-./packaging/build-release.sh v6
+./packaging/build-release.sh v9
 ```
 
 See [`linux/README.md`](linux/README.md) for build dependencies, keyboard shortcuts, installation, and benchmarks against the previous GTK4 edition.

@@ -9,6 +9,7 @@ BENCH_BIN := $(BUILD_DIR)/bench_markdown
 
 SRCS := \
 	src/main.c \
+	src/theme.c \
 	src/str.c \
 	src/json.c \
 	src/markdown.c \
@@ -27,6 +28,10 @@ CORE_SRCS := \
 
 PKG_CFLAGS := $(shell $(PKG_CFG) --cflags x11 xext freetype2 fontconfig)
 PKG_LIBS   := $(shell $(PKG_CFG) --libs x11 xext freetype2 fontconfig)
+
+ifneq ($(shell $(PKG_CFG) --atleast-version=241 libsystemd && echo yes),)
+PKG_CFLAGS += -DDK_HAVE_SD_BUS $(shell $(PKG_CFG) --cflags libsystemd)
+endif
 
 COMMON_CFLAGS   := -std=c17 -Wall -Wextra -Wshadow -Wformat=2 -Isrc
 RELEASE_CFLAGS  := -O3 -flto=auto -ffunction-sections -fdata-sections -DNDEBUG
@@ -54,7 +59,7 @@ debug: CFLAGS := $(COMMON_CFLAGS) $(DEBUG_CFLAGS) $(PKG_CFLAGS)
 debug: LDFLAGS := $(DEBUG_LDFLAGS)
 debug: $(BIN)
 
-$(BIN): $(SRCS) | $(BUILD_DIR)
+$(BIN): $(SRCS) src/theme.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(SRCS) -o $(BIN) $(LDFLAGS) $(LIBS)
 
 $(TEST_BIN): $(CORE_SRCS) tests/test_markdown.c | $(BUILD_DIR)
@@ -67,8 +72,8 @@ test-asan: | $(BUILD_DIR)
 	$(CC) $(COMMON_CFLAGS) -O0 -g3 -fsanitize=address,undefined $(CORE_SRCS) tests/test_markdown.c -o $(BUILD_DIR)/test_markdown_asan -fsanitize=address,undefined -lm -lpthread
 	./$(BUILD_DIR)/test_markdown_asan
 
-$(BENCH_BIN): src/str.c src/markdown.c src/gfx.c src/layout.c tests/bench_markdown.c | $(BUILD_DIR)
-	$(CC) $(COMMON_CFLAGS) $(RELEASE_CFLAGS) $(PKG_CFLAGS) src/str.c src/markdown.c src/gfx.c src/layout.c tests/bench_markdown.c -o $(BENCH_BIN) $(RELEASE_LDFLAGS) $(PKG_LIBS) -lm
+$(BENCH_BIN): src/str.c src/markdown.c src/gfx.c src/layout.c src/theme.c tests/bench_markdown.c | $(BUILD_DIR)
+	$(CC) $(COMMON_CFLAGS) $(RELEASE_CFLAGS) $(PKG_CFLAGS) src/str.c src/markdown.c src/gfx.c src/layout.c src/theme.c tests/bench_markdown.c -o $(BENCH_BIN) $(RELEASE_LDFLAGS) $(PKG_LIBS) -ldl -lm
 
 bench: $(BENCH_BIN)
 	./$(BENCH_BIN)

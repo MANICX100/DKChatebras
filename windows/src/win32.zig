@@ -713,15 +713,21 @@ pub fn getWindowDpi(hwnd: HWND) u32 {
     return 96;
 }
 
-pub fn enableDarkWindowFrame(hwnd: HWND) void {
+extern "kernel32" fn FreeLibrary(module: HMODULE) callconv(.winapi) BOOL;
+
+pub const WM_SETTINGCHANGE = 0x001a;
+pub const WM_THEMECHANGED = 0x031a;
+
+pub fn setWindowTheme(hwnd: HWND, light: bool) void {
     const mod = LoadLibraryW(std.unicode.utf8ToUtf16LeStringLiteral("dwmapi.dll")) orelse return;
+    defer _ = FreeLibrary(mod);
     const fp = GetProcAddress(mod, "DwmSetWindowAttribute") orelse return;
     const Fn = *const fn (HWND, DWORD, *const anyopaque, DWORD) callconv(.winapi) LONG;
     const setAttr: Fn = @ptrCast(@alignCast(fp));
-    const dark: BOOL = TRUE;
+    const dark: BOOL = if (light) FALSE else TRUE;
     _ = setAttr(hwnd, 20, &dark, @sizeOf(BOOL)); // DWMWA_USE_IMMERSIVE_DARK_MODE (Win10 2004+ / Win11)
     _ = setAttr(hwnd, 19, &dark, @sizeOf(BOOL)); // older Win10 1903
-    const caption_bgr: COLORREF = 0x00130E0A; // #0A0E13 (COL_TOPBAR) in COLORREF BGR
+    const caption_bgr: COLORREF = if (light) 0x00ffffff else 0x00130E0A;
     _ = setAttr(hwnd, 35, &caption_bgr, @sizeOf(COLORREF)); // DWMWA_CAPTION_COLOR (Win11)
 }
 

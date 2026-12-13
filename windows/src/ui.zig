@@ -1,3 +1,4 @@
+const theme = @import("theme.zig");
 const std = @import("std");
 const win = @import("win32.zig");
 const str = @import("str.zig");
@@ -8,30 +9,9 @@ const net = @import("net.zig");
 const gfx = @import("gfx.zig");
 const layout = @import("layout.zig");
 
-// Color Palette (100% parity with Linux v4 dark aesthetic)
-const COL_BG = gfx.rgb(8, 11, 15);
-const COL_SIDEBAR = gfx.rgb(12, 16, 21);
-const COL_TOPBAR = gfx.rgb(10, 14, 19);
-const COL_CARD = gfx.rgb(17, 22, 29);
-const COL_CARD_HOVER = gfx.rgb(23, 30, 39);
-const COL_USER_CARD = gfx.rgb(24, 20, 24);
-const COL_USER_BORDER = gfx.rgb(58, 37, 36);
-const COL_COMPOSER = gfx.rgb(15, 20, 27);
-const COL_INPUT_BG = gfx.rgb(10, 14, 19);
-const COL_BORDER = gfx.rgb(30, 38, 48);
-const COL_BORDER_SOFT = gfx.rgb(22, 28, 36);
-const COL_TEXT = gfx.rgb(241, 244, 247);
-const COL_TEXT_SUB = gfx.rgb(142, 154, 168);
-const COL_TEXT_DIM = gfx.rgb(92, 104, 118);
-const COL_ACCENT = gfx.rgb(255, 91, 56);
-const COL_ACCENT_HOVER = gfx.rgb(255, 113, 82);
-const COL_SUCCESS = gfx.rgb(100, 215, 149);
-const COL_DANGER = gfx.rgb(224, 79, 79);
 const COL_DANGER_SOFT = gfx.rgba(224, 79, 79, 42);
 const COL_SEL_BG = gfx.rgba(255, 91, 56, 82);
 const COL_SCRIM = gfx.rgba(0, 0, 0, 150);
-const COL_SCROLL_THUMB = gfx.rgb(48, 58, 70);
-const COL_SCROLL_HOVER = gfx.rgb(72, 86, 102);
 
 const SIDEBAR_WIDTH_DIP: i32 = 268;
 const TOPBAR_HEIGHT_DIP: i32 = 54;
@@ -259,7 +239,8 @@ const App = struct {
     cur_ibeam: ?win.HCURSOR = null,
     cur_hand: ?win.HCURSOR = null,
     cur_active: ?win.HCURSOR = null,
-    bg_brush: ?win.HBRUSH = null,
+    mode: theme.Mode = .system,
+    theme_buttons: [3]gfx.Rect = @splat(.{}),
 
     // Data & networking
     st: store.Store = undefined,
@@ -880,16 +861,16 @@ const App = struct {
     fn paintTopbar(self: *App, main_x: i32, main_w: i32) void {
         const g = self.g orelse return;
         const tbh = self.s(TOPBAR_HEIGHT_DIP);
-        g.fillRect(main_x, 0, main_w, tbh, COL_TOPBAR);
-        g.fillRect(main_x, tbh - 1, main_w, 1, COL_BORDER_SOFT);
+        g.fillRect(main_x, 0, main_w, tbh, theme.colors.topbar_bg);
+        g.fillRect(main_x, tbh - 1, main_w, 1, theme.colors.border_soft);
 
         // Sidebar toggle
         self.r_sidebar_toggle = .{ .x = main_x + self.s(14), .y = self.s(11), .w = self.s(32), .h = self.s(32) };
         const hov_sb = self.r_sidebar_toggle.contains(self.mouse_x, self.mouse_y);
         if (hov_sb) {
-            g.fillRRect(self.r_sidebar_toggle.x, self.r_sidebar_toggle.y, self.r_sidebar_toggle.w, self.r_sidebar_toggle.h, self.sf(7.0), COL_CARD_HOVER);
+            g.fillRRect(self.r_sidebar_toggle.x, self.r_sidebar_toggle.y, self.r_sidebar_toggle.w, self.r_sidebar_toggle.h, self.sf(7.0), theme.colors.card_hover);
         }
-        g.drawIcon(.sidebar, self.r_sidebar_toggle.x + self.s(7), self.r_sidebar_toggle.y + self.s(7), self.s(18), if (hov_sb) COL_TEXT else COL_TEXT_SUB);
+        g.drawIcon(.sidebar, self.r_sidebar_toggle.x + self.s(7), self.r_sidebar_toggle.y + self.s(7), self.s(18), if (hov_sb) theme.colors.text else theme.colors.text_sub);
 
         // Right-side controls: [Model v] [API Key] [Delete]
         var rx = main_x + main_w - self.s(14);
@@ -907,7 +888,7 @@ const App = struct {
             self.r_del_btn.x + self.s(7),
             self.r_del_btn.y + self.s(7),
             self.s(18),
-            if (!can_del) gfx.rgb(56, 64, 74) else if (hov_del) COL_DANGER else COL_TEXT_SUB,
+            if (!can_del) theme.colors.disabled else if (hov_del) theme.colors.danger else theme.colors.text_sub,
         );
 
         // API Key button
@@ -915,10 +896,10 @@ const App = struct {
         rx -= self.s(8) + key_w;
         self.r_key_btn = .{ .x = rx, .y = self.s(11), .w = key_w, .h = self.s(32) };
         const hov_key = self.r_key_btn.contains(self.mouse_x, self.mouse_y);
-        g.fillRRect(self.r_key_btn.x, self.r_key_btn.y, self.r_key_btn.w, self.r_key_btn.h, self.sf(7.0), if (hov_key) COL_CARD_HOVER else COL_CARD);
-        g.strokeRRect(self.r_key_btn.x, self.r_key_btn.y, self.r_key_btn.w, self.r_key_btn.h, self.sf(7.0), COL_BORDER);
-        g.fillCircle(@floatFromInt(self.r_key_btn.x + self.s(13)), @floatFromInt(self.r_key_btn.y + self.s(16)), self.sf(3.5), if (self.has_api_key) COL_SUCCESS else COL_ACCENT);
-        _ = g.drawText(self.r_key_btn.x + self.s(23), self.r_key_btn.y + self.s(21), .regular, self.s(13), COL_TEXT, "API Key");
+        g.fillRRect(self.r_key_btn.x, self.r_key_btn.y, self.r_key_btn.w, self.r_key_btn.h, self.sf(7.0), if (hov_key) theme.colors.card_hover else theme.colors.card);
+        g.strokeRRect(self.r_key_btn.x, self.r_key_btn.y, self.r_key_btn.w, self.r_key_btn.h, self.sf(7.0), theme.colors.border);
+        g.fillCircle(@floatFromInt(self.r_key_btn.x + self.s(13)), @floatFromInt(self.r_key_btn.y + self.s(16)), self.sf(3.5), if (self.has_api_key) theme.colors.success else theme.colors.accent);
+        _ = g.drawText(self.r_key_btn.x + self.s(23), self.r_key_btn.y + self.s(21), .regular, self.s(13), theme.colors.text, "API Key");
 
         // Model dropdown pill
         const mname = MODELS[self.model_idx];
@@ -926,17 +907,17 @@ const App = struct {
         rx -= self.s(8) + mw;
         self.r_model_btn = .{ .x = rx, .y = self.s(11), .w = mw, .h = self.s(32) };
         const hov_mod = !self.generating and self.r_model_btn.contains(self.mouse_x, self.mouse_y);
-        g.fillRRect(self.r_model_btn.x, self.r_model_btn.y, mw, self.s(32), self.sf(7.0), if (hov_mod or self.model_menu_open) COL_CARD_HOVER else COL_CARD);
-        g.strokeRRect(self.r_model_btn.x, self.r_model_btn.y, mw, self.s(32), self.sf(7.0), if (self.model_menu_open) COL_ACCENT else COL_BORDER);
-        _ = g.drawText(self.r_model_btn.x + self.s(11), self.r_model_btn.y + self.s(20), .mono, self.s(12), if (self.generating) COL_TEXT_DIM else COL_TEXT, mname);
-        g.drawIcon(.chevron_down, self.r_model_btn.x + mw - self.s(22), self.r_model_btn.y + self.s(10), self.s(13), COL_TEXT_SUB);
+        g.fillRRect(self.r_model_btn.x, self.r_model_btn.y, mw, self.s(32), self.sf(7.0), if (hov_mod or self.model_menu_open) theme.colors.card_hover else theme.colors.card);
+        g.strokeRRect(self.r_model_btn.x, self.r_model_btn.y, mw, self.s(32), self.sf(7.0), if (self.model_menu_open) theme.colors.accent else theme.colors.border);
+        _ = g.drawText(self.r_model_btn.x + self.s(11), self.r_model_btn.y + self.s(20), .mono, self.s(12), if (self.generating) theme.colors.text_dim else theme.colors.text, mname);
+        g.drawIcon(.chevron_down, self.r_model_btn.x + mw - self.s(22), self.r_model_btn.y + self.s(10), self.s(13), theme.colors.text_sub);
 
         // Chat title
         const tx = self.r_sidebar_toggle.x + self.s(42);
         const tw = rx - tx - self.s(14);
         if (tw > self.s(40)) {
             const title = if (self.current_chat) |c| c.title else "DKChatebras";
-            g.drawTextEllipsize(tx, self.s(33), tw, .bold, self.s(15), COL_TEXT, title);
+            g.drawTextEllipsize(tx, self.s(33), tw, .bold, self.s(15), theme.colors.text, title);
         }
     }
 
@@ -949,26 +930,26 @@ const App = struct {
             g.fillRect(sb_w, 0, self.win_w - sb_w, self.win_h, COL_SCRIM);
         }
 
-        g.fillRect(0, 0, sb_w, self.win_h, COL_SIDEBAR);
-        g.fillRect(sb_w - 1, 0, 1, self.win_h, COL_BORDER_SOFT);
+        g.fillRect(0, 0, sb_w, self.win_h, theme.colors.sidebar_bg);
+        g.fillRect(sb_w - 1, 0, 1, self.win_h, theme.colors.border_soft);
 
         // Brand header
-        g.drawIcon(.brand, self.s(18), self.s(16), self.s(22), COL_ACCENT);
-        _ = g.drawText(self.s(46), self.s(33), .bold, self.s(14), COL_TEXT, "DKCHATEBRAS");
+        g.drawIcon(.brand, self.s(18), self.s(16), self.s(22), theme.colors.accent);
+        _ = g.drawText(self.s(46), self.s(33), .bold, self.s(14), theme.colors.text, "DKCHATEBRAS");
 
         // New Chat button
         self.r_new_chat = .{ .x = self.s(14), .y = self.s(56), .w = sb_w - self.s(28), .h = self.s(40) };
         const hov_new = self.r_new_chat.contains(self.mouse_x, self.mouse_y);
-        g.fillRRect(self.r_new_chat.x, self.r_new_chat.y, self.r_new_chat.w, self.r_new_chat.h, self.sf(9.0), if (hov_new) COL_CARD_HOVER else COL_CARD);
-        g.strokeRRect(self.r_new_chat.x, self.r_new_chat.y, self.r_new_chat.w, self.r_new_chat.h, self.sf(9.0), if (hov_new) gfx.rgb(56, 68, 82) else COL_BORDER);
-        g.drawIcon(.plus, self.r_new_chat.x + self.s(12), self.r_new_chat.y + self.s(11), self.s(18), COL_ACCENT);
-        _ = g.drawText(self.r_new_chat.x + self.s(36), self.r_new_chat.y + self.s(25), .bold, self.s(13), COL_TEXT, "New Chat");
-        _ = g.drawText(self.r_new_chat.x + self.r_new_chat.w - self.s(48), self.r_new_chat.y + self.s(24), .mono, self.s(11), COL_TEXT_DIM, "Ctrl+N");
+        g.fillRRect(self.r_new_chat.x, self.r_new_chat.y, self.r_new_chat.w, self.r_new_chat.h, self.sf(9.0), if (hov_new) theme.colors.card_hover else theme.colors.card);
+        g.strokeRRect(self.r_new_chat.x, self.r_new_chat.y, self.r_new_chat.w, self.r_new_chat.h, self.sf(9.0), if (hov_new) theme.colors.button_border_hover else theme.colors.border);
+        g.drawIcon(.plus, self.r_new_chat.x + self.s(12), self.r_new_chat.y + self.s(11), self.s(18), theme.colors.accent);
+        _ = g.drawText(self.r_new_chat.x + self.s(36), self.r_new_chat.y + self.s(25), .bold, self.s(13), theme.colors.text, "New Chat");
+        _ = g.drawText(self.r_new_chat.x + self.r_new_chat.w - self.s(48), self.r_new_chat.y + self.s(24), .mono, self.s(11), theme.colors.text_dim, "Ctrl+N");
 
         // History heading
-        _ = g.drawText(self.s(20), self.s(122), .bold, self.s(10), COL_TEXT_DIM, "CONVERSATIONS");
+        _ = g.drawText(self.s(20), self.s(122), .bold, self.s(10), theme.colors.text_dim, "CONVERSATIONS");
 
-        const footer_h = self.s(54);
+        const footer_h = self.s(106);
         self.r_hist_viewport = .{ .x = 0, .y = self.s(130), .w = sb_w - 1, .h = @max(0, self.win_h - self.s(130) - footer_h) };
         g.clipPush(self.r_hist_viewport);
 
@@ -982,7 +963,7 @@ const App = struct {
         self.history_scroll_y = std.math.clamp(self.history_scroll_y, 0, max_sc);
 
         if (count == 0) {
-            _ = g.drawText(self.s(20), self.s(156), .regular, self.s(13), COL_TEXT_DIM, "No chats yet");
+            _ = g.drawText(self.s(20), self.s(156), .regular, self.s(13), theme.colors.text_dim, "No chats yet");
         } else {
             for (0..count) |row| {
                 const idx = count - 1 - row;
@@ -996,10 +977,10 @@ const App = struct {
                 if (hov) self.hovered_hist_idx = @intCast(idx);
 
                 if (active or hov) {
-                    g.fillRRect(ir.x, ir.y, ir.w, ir.h, self.sf(8.0), if (active) gfx.rgb(22, 29, 38) else gfx.rgb(17, 23, 30));
+                    g.fillRRect(ir.x, ir.y, ir.w, ir.h, self.sf(8.0), if (active) theme.colors.history_active else theme.colors.history_hover);
                 }
                 if (active) {
-                    g.fillRRect(ir.x, ir.y + self.s(10), @max(2, self.s(3)), ir.h - self.s(20), 1.5, COL_ACCENT);
+                    g.fillRRect(ir.x, ir.y + self.s(10), @max(2, self.s(3)), ir.h - self.s(20), 1.5, theme.colors.accent);
                 }
 
                 const text_max_w = ir.w - self.s(if (hov) 44 else 20);
@@ -1009,7 +990,7 @@ const App = struct {
                     text_max_w,
                     if (active) .bold else .regular,
                     self.s(13),
-                    if (active) COL_TEXT else COL_TEXT_SUB,
+                    if (active) theme.colors.text else theme.colors.text_sub,
                     m.title,
                 );
 
@@ -1019,7 +1000,7 @@ const App = struct {
                     break :blk std.fmt.bufPrint(&sub_buf, "{s} {d} \xC2\xB7 {d:0>2}:{d:0>2}", .{ mon, st.wDay, st.wHour, st.wMinute }) catch m.model;
                 } else m.model;
 
-                g.drawTextEllipsize(ir.x + self.s(12), ir.y + self.s(39), text_max_w, .regular, self.s(11), COL_TEXT_DIM, sub_text);
+                g.drawTextEllipsize(ir.x + self.s(12), ir.y + self.s(39), text_max_w, .regular, self.s(11), theme.colors.text_dim, sub_text);
 
                 if (hov and !self.generating) {
                     const dr: gfx.Rect = .{ .x = ir.x + ir.w - self.s(30), .y = ir.y + self.s(12), .w = self.s(24), .h = self.s(24) };
@@ -1028,19 +1009,30 @@ const App = struct {
                         self.hovered_hist_del_idx = @intCast(idx);
                         g.fillRRect(dr.x, dr.y, dr.w, dr.h, self.sf(5.0), COL_DANGER_SOFT);
                     }
-                    g.drawIcon(.trash, dr.x + self.s(4), dr.y + self.s(4), self.s(15), if (hdel) COL_DANGER else COL_TEXT_DIM);
+                    g.drawIcon(.trash, dr.x + self.s(4), dr.y + self.s(4), self.s(15), if (hdel) theme.colors.danger else theme.colors.text_dim);
                 }
             }
         }
         g.clipPop();
 
         // Sidebar footer
-        const fy = self.win_h - footer_h;
-        g.fillRect(self.s(14), fy, sb_w - self.s(28), 1, COL_BORDER_SOFT);
-        g.fillCircle(@floatFromInt(self.s(24)), @floatFromInt(fy + self.s(27)), self.sf(4.0), if (self.has_api_key) COL_SUCCESS else COL_ACCENT);
+        const fy = self.win_h - self.s(54);
+        const labels = [_][]const u8{ "Light", "Dark", "System" };
+        for (labels, 0..) |label, i| {
+            const r = gfx.Rect{ .x = self.s(14 + 81 * @as(i32, @intCast(i))), .y = fy - self.s(44), .w = self.s(77), .h = self.s(32) };
+            self.theme_buttons[i] = r;
+            const active = i == @intFromEnum(self.mode);
+            const hover = r.contains(self.mouse_x, self.mouse_y);
+            g.fillRRect(r.x, r.y, r.w, r.h, self.sf(7), if (hover) theme.colors.card_hover else theme.colors.card);
+            g.strokeRRect(r.x, r.y, r.w, r.h, self.sf(7), if (active) theme.colors.accent else theme.colors.border);
+            const width = g.textWidth(.bold, self.s(12), label);
+            _ = g.drawText(r.x + @divTrunc(r.w - width, 2), r.y + self.s(21), .bold, self.s(12), if (active) theme.colors.accent else theme.colors.text_sub, label);
+        }
+        g.fillRect(self.s(14), fy, sb_w - self.s(28), 1, theme.colors.border_soft);
+        g.fillCircle(@floatFromInt(self.s(24)), @floatFromInt(fy + self.s(27)), self.sf(4.0), if (self.has_api_key) theme.colors.success else theme.colors.accent);
         const st_title = if (self.has_api_key) "Cerebras Ready" else "API Key Needed";
-        _ = g.drawText(self.s(36), fy + self.s(24), .bold, self.s(12), COL_TEXT, st_title);
-        _ = g.drawText(self.s(36), fy + self.s(40), .mono, self.s(10), COL_TEXT_DIM, MODELS[self.model_idx]);
+        _ = g.drawText(self.s(36), fy + self.s(24), .bold, self.s(12), theme.colors.text, st_title);
+        _ = g.drawText(self.s(36), fy + self.s(40), .mono, self.s(10), theme.colors.text_dim, MODELS[self.model_idx]);
     }
 
     fn paintEmptyState(self: *App) void {
@@ -1050,17 +1042,17 @@ const App = struct {
         const cy = @max(vp.y + self.s(84), vp.y + @divTrunc(vp.h, 2) - self.s(36));
 
         const r34 = self.s(34);
-        g.fillCircle(@floatFromInt(cx), @floatFromInt(cy - self.s(44)), @floatFromInt(r34), COL_CARD);
-        g.strokeRRect(cx - r34, cy - self.s(78), r34 * 2, r34 * 2, @floatFromInt(r34), COL_BORDER);
-        g.drawIcon(.brand, cx - self.s(15), cy - self.s(59), self.s(30), COL_ACCENT);
+        g.fillCircle(@floatFromInt(cx), @floatFromInt(cy - self.s(44)), @floatFromInt(r34), theme.colors.card);
+        g.strokeRRect(cx - r34, cy - self.s(78), r34 * 2, r34 * 2, @floatFromInt(r34), theme.colors.border);
+        g.drawIcon(.brand, cx - self.s(15), cy - self.s(59), self.s(30), theme.colors.accent);
 
         const heading = "DKChatebras";
         const hw = g.textWidth(.bold, self.s(28), heading);
-        _ = g.drawText(cx - @divTrunc(hw, 2), cy + self.s(26), .bold, self.s(28), COL_TEXT, heading);
+        _ = g.drawText(cx - @divTrunc(hw, 2), cy + self.s(26), .bold, self.s(28), theme.colors.text, heading);
 
         const sub = "Native Windows Cerebras client \xC2\xB7 Direct HTTPS streaming";
         const sw = g.textWidth(.regular, self.s(14), sub);
-        _ = g.drawText(cx - @divTrunc(sw, 2), cy + self.s(52), .regular, self.s(14), COL_TEXT_SUB, sub);
+        _ = g.drawText(cx - @divTrunc(sw, 2), cy + self.s(52), .regular, self.s(14), theme.colors.text_sub, sub);
 
         const avail_w = @min(self.s(640), vp.w - self.s(48));
         const card_w = @divTrunc(avail_w - self.s(20), 3);
@@ -1078,8 +1070,8 @@ const App = struct {
             };
             self.r_starter[i] = r;
             const hov = r.contains(self.mouse_x, self.mouse_y);
-            g.fillRRect(r.x, r.y, r.w, r.h, self.sf(10.0), if (hov) COL_CARD_HOVER else COL_CARD);
-            g.strokeRRect(r.x, r.y, r.w, r.h, self.sf(10.0), if (hov) gfx.rgb(62, 74, 88) else COL_BORDER);
+            g.fillRRect(r.x, r.y, r.w, r.h, self.sf(10.0), if (hov) theme.colors.card_hover else theme.colors.card);
+            g.strokeRRect(r.x, r.y, r.w, r.h, self.sf(10.0), if (hov) theme.colors.suggestion_border_hover else theme.colors.border);
 
             const prompt = STARTER_PROMPTS[i];
             var p: usize = 0;
@@ -1102,7 +1094,7 @@ const App = struct {
                     p += d.len;
                     if (d.cp == ' ') last_sp = p;
                 }
-                const col = if (hov) COL_TEXT else COL_TEXT_SUB;
+                const col = if (hov) theme.colors.text else theme.colors.text_sub;
                 if (ln + 1 == max_lines and p < prompt.len) {
                     g.drawTextEllipsize(r.x + self.s(12), ty, max_tw, .regular, font12, col, prompt[ls..]);
                 } else {
@@ -1140,25 +1132,25 @@ const App = struct {
             const card_w = m.content_w + pad16 * 2;
             const rad = self.sf(13.0);
 
-            g.fillRRect(card_x, card_y, card_w, m.card_h, rad, if (m.is_user) COL_USER_CARD else COL_CARD);
-            g.strokeRRect(card_x, card_y, card_w, m.card_h, rad, if (m.is_user) COL_USER_BORDER else COL_BORDER_SOFT);
+            g.fillRRect(card_x, card_y, card_w, m.card_h, rad, if (m.is_user) theme.colors.user_card else theme.colors.card);
+            g.strokeRRect(card_x, card_y, card_w, m.card_h, rad, if (m.is_user) theme.colors.user_border else theme.colors.border_soft);
 
             const role = if (m.is_user) "YOU" else "DKCHATEBRAS";
-            _ = g.drawText(card_x + pad16, card_y + self.s(21), .bold, self.s(10), if (m.is_user) COL_TEXT_SUB else COL_ACCENT, role);
+            _ = g.drawText(card_x + pad16, card_y + self.s(21), .bold, self.s(10), if (m.is_user) theme.colors.text_sub else theme.colors.accent, role);
 
             // Copy button
             const cb: gfx.Rect = .{ .x = m.copy_btn.x, .y = card_y + self.s(7), .w = self.s(28), .h = self.s(24) };
             const hov_cp = vp.contains(self.mouse_x, self.mouse_y) and cb.contains(self.mouse_x, self.mouse_y);
             const copied = tnow < m.copied_until_ms;
             if (hov_cp or copied) {
-                g.fillRRect(cb.x, cb.y, cb.w, cb.h, self.sf(5.0), COL_CARD_HOVER);
+                g.fillRRect(cb.x, cb.y, cb.w, cb.h, self.sf(5.0), theme.colors.card_hover);
             }
             g.drawIcon(
                 if (copied) .check else .copy,
                 cb.x + self.s(7),
                 cb.y + self.s(5),
                 self.s(14),
-                if (copied) COL_SUCCESS else if (hov_cp) COL_TEXT else COL_TEXT_DIM,
+                if (copied) theme.colors.success else if (hov_cp) theme.colors.text else theme.colors.text_dim,
             );
 
             var s0: usize = 0;
@@ -1193,7 +1185,7 @@ const App = struct {
             const sb_w = @max(5, self.s(6));
             self.r_chat_scrollbar = .{ .x = vp.x + vp.w - self.s(11), .y = thumb_y, .w = sb_w, .h = thumb_h };
             const hov_sb = self.dragging_scrollbar or self.r_chat_scrollbar.contains(self.mouse_x, self.mouse_y);
-            g.fillRRect(self.r_chat_scrollbar.x, self.r_chat_scrollbar.y, sb_w, thumb_h, @as(f32, @floatFromInt(sb_w)) * 0.5, if (hov_sb) COL_SCROLL_HOVER else COL_SCROLL_THUMB);
+            g.fillRRect(self.r_chat_scrollbar.x, self.r_chat_scrollbar.y, sb_w, thumb_h, @as(f32, @floatFromInt(sb_w)) * 0.5, if (hov_sb) theme.colors.scroll_hover else theme.colors.scroll_thumb);
         } else {
             self.r_chat_scrollbar = .{};
         }
@@ -1204,8 +1196,8 @@ const App = struct {
         const box = self.r_composer_box;
         const focused = self.composer_focused and !self.key_modal_open and !self.generating and self.window_focused;
 
-        g.fillRRect(box.x, box.y, box.w, box.h, self.sf(14.0), COL_COMPOSER);
-        g.strokeRRect(box.x, box.y, box.w, box.h, self.sf(14.0), if (focused) COL_ACCENT else COL_BORDER);
+        g.fillRRect(box.x, box.y, box.w, box.h, self.sf(14.0), theme.colors.composer);
+        g.strokeRRect(box.x, box.y, box.w, box.h, self.sf(14.0), if (focused) theme.colors.accent else theme.colors.border);
 
         const tr = self.r_composer_text;
         g.clipPush(tr);
@@ -1219,9 +1211,9 @@ const App = struct {
                 "Streaming response... (Esc to stop)"
             else
                 "Message DKChatebras... (Enter to send, Shift+Enter for newline)";
-            g.drawTextEllipsize(tr.x, tr.y + fm.ascent + self.s(2), tr.w, .regular, font15, COL_TEXT_DIM, ph);
+            g.drawTextEllipsize(tr.x, tr.y + fm.ascent + self.s(2), tr.w, .regular, font15, theme.colors.text_dim, ph);
             if (focused and self.caret_visible) {
-                g.fillRect(tr.x, tr.y + self.s(3), @max(2, self.s(2)), lh - self.s(5), COL_ACCENT);
+                g.fillRect(tr.x, tr.y + self.s(3), @max(2, self.s(2)), lh - self.s(5), theme.colors.accent);
             }
         } else {
             const sb = self.composer.selBounds();
@@ -1285,12 +1277,12 @@ const App = struct {
                 if (pos >= sb.a and pos < sb.b) {
                     g.fillRect(cur_x, cur_y + 1, cw, lh - 2, COL_SEL_BG);
                 }
-                _ = g.drawText(cur_x, cur_y + fm.ascent + self.s(2), .regular, font15, COL_TEXT, txt[pos .. pos + d.len]);
+                _ = g.drawText(cur_x, cur_y + fm.ascent + self.s(2), .regular, font15, theme.colors.text, txt[pos .. pos + d.len]);
                 cur_x += cw;
                 pos += d.len;
             }
             if (focused and self.caret_visible) {
-                g.fillRect(caret_x, caret_y + self.s(3), @max(2, self.s(2)), lh - self.s(5), COL_ACCENT);
+                g.fillRect(caret_x, caret_y + self.s(3), @max(2, self.s(2)), lh - self.s(5), theme.colors.accent);
             }
         }
         g.clipPop();
@@ -1299,13 +1291,13 @@ const App = struct {
         const sb_btn = self.r_send_btn;
         const hov = sb_btn.contains(self.mouse_x, self.mouse_y);
         if (self.generating) {
-            g.fillRRect(sb_btn.x, sb_btn.y, sb_btn.w, sb_btn.h, self.sf(9.0), if (hov) gfx.rgb(240, 92, 92) else COL_DANGER);
+            g.fillRRect(sb_btn.x, sb_btn.y, sb_btn.w, sb_btn.h, self.sf(9.0), if (hov) theme.colors.danger_hover else theme.colors.danger);
             g.drawIcon(.stop, sb_btn.x + self.s(9), sb_btn.y + self.s(9), self.s(18), gfx.rgb(255, 255, 255));
         } else {
             const has_text = self.composer.text.len() > 0;
-            const bg = if (has_text) (if (hov) COL_ACCENT_HOVER else COL_ACCENT) else gfx.rgb(28, 35, 44);
+            const bg = if (has_text) (if (hov) theme.colors.accent_hover else theme.colors.accent) else theme.colors.send_disabled;
             g.fillRRect(sb_btn.x, sb_btn.y, sb_btn.w, sb_btn.h, self.sf(9.0), bg);
-            g.drawIcon(.send, sb_btn.x + self.s(9), sb_btn.y + self.s(9), self.s(18), if (has_text) gfx.rgb(255, 255, 255) else COL_TEXT_DIM);
+            g.drawIcon(.send, sb_btn.x + self.s(9), sb_btn.y + self.s(9), self.s(18), if (has_text) gfx.rgb(255, 255, 255) else theme.colors.text_dim);
         }
     }
 
@@ -1318,8 +1310,8 @@ const App = struct {
         const y = self.r_model_btn.y + self.r_model_btn.h + self.s(6);
         self.r_model_menu = .{ .x = x, .y = y, .w = w, .h = h };
 
-        g.fillRRect(x, y, w, h, self.sf(10.0), gfx.rgb(18, 24, 32));
-        g.strokeRRect(x, y, w, h, self.sf(10.0), COL_BORDER);
+        g.fillRRect(x, y, w, h, self.sf(10.0), theme.colors.menu);
+        g.strokeRRect(x, y, w, h, self.sf(10.0), theme.colors.border);
 
         for (MODELS, 0..) |m, i| {
             const ir: gfx.Rect = .{ .x = x + self.s(6), .y = y + self.s(6) + @as(i32, @intCast(i)) * self.s(36), .w = w - self.s(12), .h = self.s(32) };
@@ -1327,11 +1319,11 @@ const App = struct {
             const hov = ir.contains(self.mouse_x, self.mouse_y);
             const sel = (i == self.model_idx);
             if (hov or sel) {
-                g.fillRRect(ir.x, ir.y, ir.w, ir.h, self.sf(6.0), if (hov) COL_CARD_HOVER else gfx.rgb(24, 31, 41));
+                g.fillRRect(ir.x, ir.y, ir.w, ir.h, self.sf(6.0), if (hov) theme.colors.card_hover else theme.colors.selected);
             }
-            _ = g.drawText(ir.x + self.s(10), ir.y + self.s(21), .mono, self.s(12), if (sel) COL_TEXT else COL_TEXT_SUB, m);
+            _ = g.drawText(ir.x + self.s(10), ir.y + self.s(21), .mono, self.s(12), if (sel) theme.colors.text else theme.colors.text_sub, m);
             if (sel) {
-                g.drawIcon(.check, ir.x + ir.w - self.s(22), ir.y + self.s(9), self.s(14), COL_ACCENT);
+                g.drawIcon(.check, ir.x + ir.w - self.s(22), ir.y + self.s(9), self.s(14), theme.colors.accent);
             }
         }
     }
@@ -1348,21 +1340,21 @@ const App = struct {
         const my = @divTrunc(self.win_h - mh, 2);
         self.r_modal_box = .{ .x = mx, .y = my, .w = mw, .h = mh };
 
-        g.fillRRect(mx, my, mw, mh, self.sf(14.0), gfx.rgb(16, 21, 28));
-        g.strokeRRect(mx, my, mw, mh, self.sf(14.0), COL_BORDER);
+        g.fillRRect(mx, my, mw, mh, self.sf(14.0), theme.colors.modal);
+        g.strokeRRect(mx, my, mw, mh, self.sf(14.0), theme.colors.border);
 
-        g.drawIcon(.key, mx + self.s(24), my + self.s(24), self.s(20), COL_ACCENT);
-        _ = g.drawText(mx + self.s(52), my + self.s(40), .bold, self.s(17), COL_TEXT, "Connect to Cerebras");
+        g.drawIcon(.key, mx + self.s(24), my + self.s(24), self.s(20), theme.colors.accent);
+        _ = g.drawText(mx + self.s(52), my + self.s(40), .bold, self.s(17), theme.colors.text, "Connect to Cerebras");
 
         const d1 = "Stored encrypted for your Windows account (DPAPI).";
         const d2 = "Sent directly to api.cerebras.ai and nowhere else.";
-        _ = g.drawText(mx + self.s(24), my + self.s(70), .regular, self.s(13), COL_TEXT_SUB, d1);
-        _ = g.drawText(mx + self.s(24), my + self.s(90), .regular, self.s(13), COL_TEXT_SUB, d2);
+        _ = g.drawText(mx + self.s(24), my + self.s(70), .regular, self.s(13), theme.colors.text_sub, d1);
+        _ = g.drawText(mx + self.s(24), my + self.s(90), .regular, self.s(13), theme.colors.text_sub, d2);
 
         // Key input box
         self.r_modal_input = .{ .x = mx + self.s(24), .y = my + self.s(112), .w = mw - self.s(48), .h = self.s(42) };
-        g.fillRRect(self.r_modal_input.x, self.r_modal_input.y, self.r_modal_input.w, self.r_modal_input.h, self.sf(8.0), COL_INPUT_BG);
-        g.strokeRRect(self.r_modal_input.x, self.r_modal_input.y, self.r_modal_input.w, self.r_modal_input.h, self.sf(8.0), COL_ACCENT);
+        g.fillRRect(self.r_modal_input.x, self.r_modal_input.y, self.r_modal_input.w, self.r_modal_input.h, self.sf(8.0), theme.colors.input_bg);
+        g.strokeRRect(self.r_modal_input.x, self.r_modal_input.y, self.r_modal_input.w, self.r_modal_input.h, self.sf(8.0), theme.colors.accent);
 
         self.r_modal_peek = .{
             .x = self.r_modal_input.x + self.r_modal_input.w - self.s(36),
@@ -1371,9 +1363,9 @@ const App = struct {
             .h = self.s(32),
         };
         if (self.r_modal_peek.contains(self.mouse_x, self.mouse_y)) {
-            g.fillRRect(self.r_modal_peek.x, self.r_modal_peek.y, self.r_modal_peek.w, self.r_modal_peek.h, self.sf(6.0), COL_CARD_HOVER);
+            g.fillRRect(self.r_modal_peek.x, self.r_modal_peek.y, self.r_modal_peek.w, self.r_modal_peek.h, self.sf(6.0), theme.colors.card_hover);
         }
-        g.drawIcon(.eye, self.r_modal_peek.x + self.s(7), self.r_modal_peek.y + self.s(7), self.s(18), if (self.key_peek) COL_ACCENT else COL_TEXT_SUB);
+        g.drawIcon(.eye, self.r_modal_peek.x + self.s(7), self.r_modal_peek.y + self.s(7), self.s(18), if (self.key_peek) theme.colors.accent else theme.colors.text_sub);
 
         const text_clip: gfx.Rect = .{
             .x = self.r_modal_input.x + self.s(12),
@@ -1387,9 +1379,9 @@ const App = struct {
         const ktxt = self.key_input.text.slice();
         if (ktxt.len == 0) {
             const ph = if (self.has_api_key) "Enter new key to replace saved key..." else "csk-...";
-            _ = g.drawText(text_clip.x, baseline, .mono, font13, COL_TEXT_DIM, ph);
+            _ = g.drawText(text_clip.x, baseline, .mono, font13, theme.colors.text_dim, ph);
             if (self.caret_visible) {
-                g.fillRect(text_clip.x, self.r_modal_input.y + self.s(10), @max(2, self.s(2)), self.s(22), COL_ACCENT);
+                g.fillRect(text_clip.x, self.r_modal_input.y + self.s(10), @max(2, self.s(2)), self.s(22), theme.colors.accent);
             }
         } else {
             var disp = str.Str.initCap(self.alloc, ktxt.len * 3 + 4);
@@ -1410,9 +1402,9 @@ const App = struct {
 
             const caret_px = g.textWidth(.mono, font13, disp.slice()[0..caret_disp_bytes]);
             const scroll_x = if (caret_px > text_clip.w - self.s(10)) (caret_px - text_clip.w + self.s(10)) else 0;
-            _ = g.drawText(text_clip.x - scroll_x, baseline, .mono, font13, COL_TEXT, disp.slice());
+            _ = g.drawText(text_clip.x - scroll_x, baseline, .mono, font13, theme.colors.text, disp.slice());
             if (self.caret_visible) {
-                g.fillRect(text_clip.x + caret_px - scroll_x, self.r_modal_input.y + self.s(10), @max(2, self.s(2)), self.s(22), COL_ACCENT);
+                g.fillRect(text_clip.x + caret_px - scroll_x, self.r_modal_input.y + self.s(10), @max(2, self.s(2)), self.s(22), theme.colors.accent);
             }
         }
         g.clipPop();
@@ -1426,20 +1418,20 @@ const App = struct {
 
         if (self.has_api_key) {
             const hc = self.r_modal_clear.contains(self.mouse_x, self.mouse_y);
-            g.fillRRect(self.r_modal_clear.x, self.r_modal_clear.y, self.r_modal_clear.w, bh, self.sf(8.0), if (hc) COL_DANGER_SOFT else COL_CARD);
-            g.strokeRRect(self.r_modal_clear.x, self.r_modal_clear.y, self.r_modal_clear.w, bh, self.sf(8.0), if (hc) COL_DANGER else COL_BORDER);
+            g.fillRRect(self.r_modal_clear.x, self.r_modal_clear.y, self.r_modal_clear.w, bh, self.sf(8.0), if (hc) COL_DANGER_SOFT else theme.colors.card);
+            g.strokeRRect(self.r_modal_clear.x, self.r_modal_clear.y, self.r_modal_clear.w, bh, self.sf(8.0), if (hc) theme.colors.danger else theme.colors.border);
             const rw = g.textWidth(.regular, font13, "Remove");
-            _ = g.drawText(self.r_modal_clear.x + @divTrunc(self.r_modal_clear.w - rw, 2), by + self.s(23), .regular, font13, COL_DANGER, "Remove");
+            _ = g.drawText(self.r_modal_clear.x + @divTrunc(self.r_modal_clear.w - rw, 2), by + self.s(23), .regular, font13, theme.colors.danger, "Remove");
         }
 
         const hcan = self.r_modal_cancel.contains(self.mouse_x, self.mouse_y);
-        g.fillRRect(self.r_modal_cancel.x, self.r_modal_cancel.y, self.r_modal_cancel.w, bh, self.sf(8.0), if (hcan) COL_CARD_HOVER else COL_CARD);
-        g.strokeRRect(self.r_modal_cancel.x, self.r_modal_cancel.y, self.r_modal_cancel.w, bh, self.sf(8.0), COL_BORDER);
+        g.fillRRect(self.r_modal_cancel.x, self.r_modal_cancel.y, self.r_modal_cancel.w, bh, self.sf(8.0), if (hcan) theme.colors.card_hover else theme.colors.card);
+        g.strokeRRect(self.r_modal_cancel.x, self.r_modal_cancel.y, self.r_modal_cancel.w, bh, self.sf(8.0), theme.colors.border);
         const cw_c = g.textWidth(.regular, font13, "Cancel");
-        _ = g.drawText(self.r_modal_cancel.x + @divTrunc(self.r_modal_cancel.w - cw_c, 2), by + self.s(23), .regular, font13, COL_TEXT_SUB, "Cancel");
+        _ = g.drawText(self.r_modal_cancel.x + @divTrunc(self.r_modal_cancel.w - cw_c, 2), by + self.s(23), .regular, font13, theme.colors.text_sub, "Cancel");
 
         const hsav = self.r_modal_save.contains(self.mouse_x, self.mouse_y);
-        g.fillRRect(self.r_modal_save.x, self.r_modal_save.y, self.r_modal_save.w, bh, self.sf(8.0), if (hsav) COL_ACCENT_HOVER else COL_ACCENT);
+        g.fillRRect(self.r_modal_save.x, self.r_modal_save.y, self.r_modal_save.w, bh, self.sf(8.0), if (hsav) theme.colors.accent_hover else theme.colors.accent);
         const sw_s = g.textWidth(.bold, font13, "Save Key");
         _ = g.drawText(self.r_modal_save.x + @divTrunc(self.r_modal_save.w - sw_s, 2), by + self.s(23), .bold, font13, gfx.rgb(255, 255, 255), "Save Key");
     }
@@ -1453,15 +1445,15 @@ const App = struct {
         const tx = self.r_chat_viewport.x + @divTrunc(self.r_chat_viewport.w - tw, 2);
         const ty = self.s(TOPBAR_HEIGHT_DIP + 12);
         const th = self.s(34);
-        g.fillRRect(tx, ty, tw, th, self.sf(17.0), gfx.rgb(25, 33, 44));
-        g.strokeRRect(tx, ty, tw, th, self.sf(17.0), COL_BORDER);
-        _ = g.drawText(tx + self.s(16), ty + self.s(22), .regular, font13, COL_TEXT, msg);
+        g.fillRRect(tx, ty, tw, th, self.sf(17.0), theme.colors.toast);
+        g.strokeRRect(tx, ty, tw, th, self.sf(17.0), theme.colors.border);
+        _ = g.drawText(tx + self.s(16), ty + self.s(22), .regular, font13, theme.colors.text, msg);
     }
 
     fn renderFrame(self: *App, target_dc: win.HDC) void {
         const g = self.g orelse return;
         self.relayoutMessages();
-        g.clear(COL_BG);
+        g.clear(theme.colors.bg);
 
         const sb_w: i32 = if (!self.sidebar_collapsed and self.sidebar_open) self.s(SIDEBAR_WIDTH_DIP) else 0;
         const main_x = sb_w;
@@ -1532,6 +1524,8 @@ const App = struct {
             self.r_model_btn.contains(x, y) or self.r_key_btn.contains(x, y) or
             self.r_del_btn.contains(x, y) or
             (self.sidebar_open and (self.r_new_chat.contains(x, y) or
+                self.theme_buttons[0].contains(x, y) or self.theme_buttons[1].contains(x, y) or
+                self.theme_buttons[2].contains(x, y) or
                 (self.r_hist_viewport.contains(x, y) and self.history.items.items.len > 0))))
         {
             desired = self.cur_hand;
@@ -1638,6 +1632,15 @@ const App = struct {
                 return;
             }
             if (x < sb_w) {
+                for (self.theme_buttons, 0..) |r, i| {
+                    if (r.contains(x, y)) {
+                        self.mode = @enumFromInt(i);
+                        theme.apply(self.hwnd orelse return, self.mode);
+                        if (!theme.save(self.mode)) self.showToast("Could not save theme");
+                        self.requestRedraw();
+                        return;
+                    }
+                }
                 if (self.r_new_chat.contains(x, y)) {
                     self.actionNewChat();
                     return;
@@ -1950,7 +1953,8 @@ const App = struct {
             win.WM_CREATE => {
                 self.hwnd = hwnd;
                 self.dpi = win.getWindowDpi(hwnd);
-                win.enableDarkWindowFrame(hwnd);
+                self.mode = theme.load();
+                theme.apply(hwnd, self.mode);
 
                 var rc: win.RECT = .{ .left = 0, .top = 0, .right = 1100, .bottom = 760 };
                 _ = win.GetClientRect(hwnd, &rc);
@@ -1977,6 +1981,13 @@ const App = struct {
 
                 _ = win.SetTimer(hwnd, TIMER_BLINK, 530, null);
                 return 0;
+            },
+            win.WM_SETTINGCHANGE, win.WM_THEMECHANGED => {
+                if (self.mode == .system) {
+                    theme.apply(hwnd, self.mode);
+                    self.requestRedraw();
+                }
+                return win.DefWindowProcW(hwnd, msg, wParam, lParam);
             },
             win.WM_GETMINMAXINFO => {
                 const mmi: *win.MINMAXINFO = @ptrFromInt(@as(usize, @bitCast(lParam)));
@@ -2164,10 +2175,6 @@ const App = struct {
             g.destroy();
             self.g = null;
         }
-        if (self.bg_brush) |br| {
-            _ = win.DeleteObject(br);
-            self.bg_brush = null;
-        }
     }
 };
 
@@ -2206,9 +2213,9 @@ fn createBrandIcon() ?win.HICON {
         .glyphs = &.{},
     };
     g.clip_stack[0] = .{ .x = 0, .y = 0, .w = 32, .h = 32 };
-    g.fillRRect(1, 1, 30, 30, 7.0, COL_SIDEBAR);
-    g.strokeRRect(1, 1, 30, 30, 7.0, COL_BORDER);
-    g.drawIcon(.brand, 6, 6, 20, COL_ACCENT);
+    g.fillRRect(1, 1, 30, 30, 7.0, theme.colors.sidebar_bg);
+    g.strokeRRect(1, 1, 30, 30, 7.0, theme.colors.border);
+    g.drawIcon(.brand, 6, 6, 20, theme.colors.accent);
 
     const mask = win.CreateBitmap(32, 32, 1, 1, null) orelse return null;
     defer _ = win.DeleteObject(mask);
@@ -2237,7 +2244,6 @@ pub fn run(hInstance: ?win.HINSTANCE, nCmdShow: win.INT) win.INT {
         .cur_default = win.LoadCursorW(null, win.IDC_ARROW),
         .cur_ibeam = win.LoadCursorW(null, win.IDC_IBEAM),
         .cur_hand = win.LoadCursorW(null, win.IDC_HAND),
-        .bg_brush = win.CreateSolidBrush(0x000F0B08), // COL_BG (#080B0F) in COLORREF BGR
     };
     app.cur_active = app.cur_default;
 
@@ -2248,7 +2254,7 @@ pub fn run(hInstance: ?win.HINSTANCE, nCmdShow: win.INT) win.INT {
         .hIcon = brand_icon orelse win.LoadIconW(null, win.IDI_APPLICATION),
         .hIconSm = brand_icon orelse win.LoadIconW(null, win.IDI_APPLICATION),
         .hCursor = app.cur_default,
-        .hbrBackground = app.bg_brush,
+        .hbrBackground = null,
         .lpszClassName = WND_CLASS_NAME.ptr,
     };
     if (win.RegisterClassExW(&wc) == 0) {

@@ -96,6 +96,45 @@ static bool write_file_atomic(const char *path, const char *data, size_t len, ch
     return true;
 }
 
+static char *theme_path(bool create) {
+    const char *xdg = getenv("XDG_CONFIG_HOME");
+    const char *home = getenv("HOME");
+    DkStr path;
+    dk_str_init_cap(&path, 128);
+    if (xdg && *xdg == '/')
+        dk_str_appendf(&path, "%s/dkchatebras", xdg);
+    else if (home && *home)
+        dk_str_appendf(&path, "%s/.config/dkchatebras", home);
+    if (!path.len || (create && !mkdir_p(path.data, 0700)) || !dk_str_append(&path, "/theme")) {
+        dk_str_free(&path);
+        return NULL;
+    }
+    return dk_str_steal(&path);
+}
+
+DkTheme dk_load_theme(void) {
+    char *path = theme_path(false);
+    if (!path) return DK_SYSTEM;
+    FILE *file = fopen(path, "r");
+    free(path);
+    if (!file) return DK_SYSTEM;
+    char value[16] = {0};
+    if (!fgets(value, sizeof(value), file)) value[0] = 0;
+    fclose(file);
+    if (!strcmp(value, "light")) return DK_LIGHT;
+    if (!strcmp(value, "dark")) return DK_DARK;
+    return DK_SYSTEM;
+}
+
+bool dk_save_theme(DkTheme mode) {
+    char *path = theme_path(true);
+    if (!path) return false;
+    const char *value = mode == DK_LIGHT ? "light" : mode == DK_DARK ? "dark" : "system";
+    bool ok = write_file_atomic(path, value, strlen(value), NULL, 0);
+    free(path);
+    return ok;
+}
+
 static char *read_file_all(const char *path, size_t *out_len, char *err, size_t err_cap) {
     int fd = open(path, O_RDONLY);
     if (fd < 0) {

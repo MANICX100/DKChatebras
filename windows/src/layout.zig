@@ -1,3 +1,4 @@
+const theme = @import("theme.zig");
 const std = @import("std");
 const gfx = @import("gfx.zig");
 const md = @import("markdown.zig");
@@ -7,24 +8,7 @@ const BODY_FONT_PX: i32 = 15;
 const CODE_FONT_PX: i32 = 13;
 const TABLE_FONT_PX: i32 = 13;
 
-const COL_TEXT_BODY = gfx.rgb(220, 226, 233);
-const COL_TEXT_HEADING = gfx.rgb(244, 247, 250);
-const COL_TEXT_QUOTE = gfx.rgb(152, 164, 179);
-const COL_TEXT_LINK = gfx.rgb(255, 138, 112);
-const COL_TEXT_CODE = gfx.rgb(242, 192, 181);
-const COL_TEXT_CODE_BLK = gfx.rgb(216, 224, 232);
-const COL_TEXT_LANG = gfx.rgb(122, 136, 152);
-const COL_CODE_PILL_BG = gfx.rgb(22, 29, 38);
-const COL_CODE_PILL_BD = gfx.rgb(38, 48, 60);
-const COL_CODE_BLK_BG = gfx.rgb(9, 13, 17);
-const COL_CODE_BLK_BD = gfx.rgb(30, 38, 48);
-const COL_QUOTE_BAR = gfx.rgb(255, 91, 56);
-const COL_HR_LINE = gfx.rgb(40, 49, 60);
-const COL_TBL_BG = gfx.rgb(12, 16, 22);
-const COL_TBL_HDR_BG = gfx.rgb(22, 28, 37);
-const COL_TBL_LINE = gfx.rgb(36, 45, 56);
 const COL_SEL_BG = gfx.rgba(255, 91, 56, 78);
-const COL_ACCENT = gfx.rgb(255, 91, 56);
 
 pub const BoxKind = enum {
     code_bg,
@@ -115,13 +99,13 @@ fn fontSizeForFlags(flags: u32, base_size_dip: i32, dpi: u32) i32 {
 }
 
 fn colorForFlags(flags: u32) u32 {
-    if ((flags & md.SPAN_LINK) != 0) return COL_TEXT_LINK;
-    if ((flags & md.SPAN_CODE) != 0) return COL_TEXT_CODE;
-    if ((flags & md.SPAN_CODE_BLOCK) != 0) return COL_TEXT_CODE_BLK;
+    if ((flags & md.SPAN_LINK) != 0) return theme.colors.text_link;
+    if ((flags & md.SPAN_CODE) != 0) return theme.colors.text_code;
+    if ((flags & md.SPAN_CODE_BLOCK) != 0) return theme.colors.text_code_blk;
     if ((flags & (md.SPAN_H1 | md.SPAN_H2 | md.SPAN_H3 | md.SPAN_H4 | md.SPAN_H5 | md.SPAN_H6 | md.SPAN_TABLE_HEADER)) != 0)
-        return COL_TEXT_HEADING;
-    if ((flags & md.SPAN_QUOTE) != 0) return COL_TEXT_QUOTE;
-    return COL_TEXT_BODY;
+        return theme.colors.text_heading;
+    if ((flags & md.SPAN_QUOTE) != 0) return theme.colors.text_quote;
+    return theme.colors.text_body;
 }
 
 fn wrapRange(
@@ -471,8 +455,8 @@ pub fn paint(
         switch (b.kind) {
             .code_bg => {
                 const rad: f32 = @floatFromInt(sc(8, dpi));
-                g.fillRRect(bx, by, b.w, b.h, rad, COL_CODE_BLK_BG);
-                g.strokeRRect(bx, by, b.w, b.h, rad, COL_CODE_BLK_BD);
+                g.fillRRect(bx, by, b.w, b.h, rad, theme.colors.code_blk_bg);
+                g.strokeRRect(bx, by, b.w, b.h, rad, theme.colors.code_blk_bd);
                 if (doc) |d| {
                     if (b.lang_len > 0) {
                         _ = g.drawText(
@@ -480,22 +464,22 @@ pub fn paint(
                             by + sc(18, dpi),
                             .mono_bold,
                             sc(11, dpi),
-                            COL_TEXT_LANG,
+                            theme.colors.text_lang,
                             d.urls[b.lang_off .. b.lang_off + b.lang_len],
                         );
-                        g.fillRect(bx + 1, by + sc(23, dpi), b.w - 2, 1, gfx.rgb(22, 28, 36));
+                        g.fillRect(bx + 1, by + sc(23, dpi), b.w - 2, 1, theme.colors.border_soft);
                     }
                 }
             },
-            .quote_bar => g.fillRRect(bx, by, b.w, b.h, 1.5, COL_QUOTE_BAR),
-            .hr => g.fillRect(bx, by, b.w, 1, COL_HR_LINE),
+            .quote_bar => g.fillRRect(bx, by, b.w, b.h, 1.5, theme.colors.accent),
+            .hr => g.fillRect(bx, by, b.w, 1, theme.colors.hr_line),
             .table_bg => {
                 const rad: f32 = @floatFromInt(sc(6, dpi));
-                g.fillRRect(bx, by, b.w, b.h, rad, COL_TBL_BG);
-                g.strokeRRect(bx, by, b.w, b.h, rad, COL_TBL_LINE);
+                g.fillRRect(bx, by, b.w, b.h, rad, theme.colors.tbl_bg);
+                g.strokeRRect(bx, by, b.w, b.h, rad, theme.colors.tbl_line);
             },
-            .table_header => g.fillRect(bx, by, b.w, b.h, COL_TBL_HDR_BG),
-            .table_hline, .table_vline => g.fillRect(bx, by, b.w, b.h, COL_TBL_LINE),
+            .table_header => g.fillRect(bx, by, b.w, b.h, theme.colors.tbl_hdr),
+            .table_hline, .table_vline => g.fillRect(bx, by, b.w, b.h, theme.colors.tbl_line),
         }
     }
 
@@ -539,8 +523,8 @@ pub fn paint(
                 g.fillRect(pen_x, ly + 1, run_w + pad_l + pad_r, ln.h - 2, COL_SEL_BG);
             } else if (is_inline_code) {
                 const rad: f32 = @floatFromInt(sc(4, dpi));
-                g.fillRRect(pen_x, ly + 2, run_w + pad_l + pad_r, ln.h - 4, rad, COL_CODE_PILL_BG);
-                g.strokeRRect(pen_x, ly + 2, run_w + pad_l + pad_r, ln.h - 4, rad, COL_CODE_PILL_BD);
+                g.fillRRect(pen_x, ly + 2, run_w + pad_l + pad_r, ln.h - 4, rad, theme.colors.code_pill_bg);
+                g.strokeRRect(pen_x, ly + 2, run_w + pad_l + pad_r, ln.h - 4, rad, theme.colors.code_pill_bd);
             }
 
             _ = g.drawText(pen_x + pad_l, base_y, st, fpx, col, text[pos..run_end]);
@@ -565,7 +549,7 @@ pub fn paint(
     }
 
     if (streaming_cursor) {
-        g.fillRRect(last_x + sc(3, dpi), last_y + sc(3, dpi), sc(7, dpi), @max(4, last_h - sc(6, dpi)), 2.0, COL_ACCENT);
+        g.fillRRect(last_x + sc(3, dpi), last_y + sc(3, dpi), sc(7, dpi), @max(4, last_h - sc(6, dpi)), 2.0, theme.colors.accent);
     }
 }
 

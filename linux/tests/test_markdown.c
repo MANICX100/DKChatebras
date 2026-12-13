@@ -189,6 +189,12 @@ static void test_store_roundtrip(void) {
     CHECK("store mkdtemp", dir != NULL);
     if (!dir) return;
 
+    setenv("XDG_CONFIG_HOME", dir, 1);
+    CHECK("default follows system", dk_load_theme() == DK_SYSTEM);
+    CHECK("force light", dk_save_theme(DK_LIGHT) && dk_load_theme() == DK_LIGHT);
+    CHECK("force dark", dk_save_theme(DK_DARK) && dk_load_theme() == DK_DARK);
+    CHECK("resume system", dk_save_theme(DK_SYSTEM) && dk_load_theme() == DK_SYSTEM);
+
     setenv("XDG_DATA_HOME", dir, 1);
     dk_store_init();
 
@@ -236,6 +242,8 @@ static void test_store_roundtrip(void) {
     unlink(cmd);
     snprintf(cmd, sizeof(cmd), "%s/dkchatebras/chats", dir);
     rmdir(cmd);
+    snprintf(cmd, sizeof(cmd), "%s/dkchatebras/theme", dir);
+    unlink(cmd);
     snprintf(cmd, sizeof(cmd), "%s/dkchatebras", dir);
     rmdir(cmd);
     rmdir(dir);

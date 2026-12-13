@@ -6,6 +6,15 @@ const md = @import("markdown.zig");
 const store = @import("store.zig");
 const secret = @import("secret.zig");
 
+test "only system mode follows app color changes" {
+    const Mode = @import("theme.zig").Mode;
+    for ([_]bool{ true, false }) |system_light| {
+        try std.testing.expect(Mode.light.usesLight(system_light));
+        try std.testing.expect(!Mode.dark.usesLight(system_light));
+        try std.testing.expectEqual(system_light, Mode.system.usesLight(system_light));
+    }
+}
+
 fn findOffset(haystack: []const u8, needle: []const u8) !usize {
     return std.mem.indexOf(u8, haystack, needle) orelse error.NeedleNotFound;
 }

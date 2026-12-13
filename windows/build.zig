@@ -26,6 +26,7 @@ pub fn build(b: *std.Build) void {
         .file = b.path("src/app.rc"),
     });
     exe.linkSystemLibrary("kernel32");
+    exe.linkSystemLibrary("advapi32");
     exe.linkSystemLibrary("user32");
     exe.linkSystemLibrary("gdi32");
 

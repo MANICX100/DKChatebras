@@ -23,6 +23,9 @@
   </developer>
   <url type="homepage">https://github.com/MANICX100/DKChatebras</url>
   <releases>
+    <release version="2.2.0" date="2026-12-13">
+      <description><p>Choose Light, Dark, or System in the sidebar. System follows desktop color changes automatically.</p></description>
+    </release>
     <release version="2.1.0" date="2026-12-12">
       <description><p>Full UI parity with Windows v5: HiDPI Xft.dpi scaling, composer vertical scrolling beyond 5 lines, window focus ring/caret pause with zero idle unfocused wakeups, programmatic _NET_WM_ICON brand icon, lazy background writer thread (1 idle thread), and O(log S) span lookup (1.6x faster parse+layout).</p></description>
     </release>

@@ -30,6 +30,24 @@
   --tbl-bg: #0c1016;
   --tbl-hdr: #161c25;
   --tbl-line: #242d38;
+  --button-border-hover: #384452;
+  --scroll-thumb: #303a46;
+  --history-hover: #11171e;
+  --history-active: #161d26;
+  --disabled: #38404a;
+  --menu: #121820;
+  --selected: #181f29;
+  --suggestion-border-hover: #3e4a58;
+  --text-link: #ff8a70;
+  --text-code: #f2c0b5;
+  --text-lang: #7a8898;
+  --text-code-blk: #d8e0e8;
+  --text-quote: #98a4b3;
+  --hr-line: #28313c;
+  --send-disabled: #1c232c;
+  --danger-hover: #f05c5c;
+  --modal: #10151c;
+  --toast: #19212c;
   --sidebar-w: 268px;
   --topbar-h: 54px;
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -99,7 +117,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
   font-size: 13px;
   font-weight: 600;
 }
-.new-chat-button:hover { background: var(--card-hover); border-color: #384452; }
+.new-chat-button:hover { background: var(--card-hover); border-color: var(--button-border-hover); }
 .new-chat-button kbd {
   margin-left: auto;
   color: var(--text-dim);
@@ -134,8 +152,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
   margin-bottom: 2px;
   border-radius: 8px;
 }
-.history-row:hover { background: #11171e; }
-.history-row.active { background: #161d26; }
+.history-row:hover { background: var(--history-hover); }
+.history-row.active { background: var(--history-active); }
 .history-row.active::before {
   content: "";
   position: absolute;
@@ -191,6 +209,31 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
 .delete-chat:focus-visible { display: grid; }
 .delete-chat:hover { background: var(--danger-soft); color: var(--danger); }
 .delete-chat svg { width: 15px; height: 15px; }
+
+.theme-picker {
+  display: flex;
+  margin: 8px 14px 12px;
+  gap: 4px;
+}
+.theme-picker label { position: relative; flex: 1; cursor: pointer; }
+.theme-picker input { position: absolute; opacity: 0; }
+.theme-picker span {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 30px;
+  color: var(--text-sub);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.theme-picker label:hover span { background: var(--card-hover); }
+.theme-picker input:checked + span {
+  background: var(--card);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.theme-picker input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 1px; }
 
 .sidebar-footer {
   display: flex;
@@ -255,7 +298,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
   color: var(--text-sub);
 }
 .icon-button:hover:not(:disabled) { background: var(--card-hover); color: var(--text); }
-.icon-button:disabled { color: #38404a; cursor: default; }
+.icon-button:disabled { color: var(--disabled); cursor: default; }
 .danger-button:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
 
 .pill-button {
@@ -290,7 +333,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: #121820;
+  background: var(--menu);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 .model-option {
@@ -309,7 +352,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
 }
 .model-option + .model-option { margin-top: 2px; }
 .model-option:hover { background: var(--card-hover); color: var(--text); }
-.model-option.selected { background: #181f29; color: var(--text); }
+.model-option.selected { background: var(--selected); color: var(--text); }
 .model-option svg { width: 14px; height: 14px; color: var(--accent); }
 
 /* Chat stage & empty state */
@@ -373,7 +416,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
 }
 .suggestion-grid button:hover {
   background: var(--card-hover);
-  border-color: #3e4a58;
+  border-color: var(--suggestion-border-hover);
   color: var(--text);
 }
 
@@ -462,13 +505,13 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
 .md-h4 { font-size: 16px; }
 .md-h5 { font-size: 15px; }
 .md-h6 { font-size: 14px; }
-.md-link { color: #ff8a70; text-decoration: underline; text-underline-offset: 2px; }
+.md-link { color: var(--text-link); text-decoration: underline; text-underline-offset: 2px; }
 .md-inline-code {
   padding: 1px 5px;
   border: 1px solid var(--code-pill-bd);
   border-radius: 4px;
   background: var(--code-pill-bg);
-  color: #f2c0b5;
+  color: var(--text-code);
   font: 13px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 .md-code-block {
@@ -481,14 +524,14 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
 .md-code-lang {
   padding: 5px 14px;
   border-bottom: 1px solid var(--border-soft);
-  color: #7a8898;
+  color: var(--text-lang);
   font: 700 11px ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 .md-code-block pre {
   margin: 0;
   padding: 11px 14px;
   overflow-x: auto;
-  color: #d8e0e8;
+  color: var(--text-code-blk);
   font: 13px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
   white-space: pre;
 }
@@ -496,7 +539,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
   margin: 4px 0;
   padding: 2px 0 2px 14px;
   border-left: 3px solid var(--accent);
-  color: #98a4b3;
+  color: var(--text-quote);
   font-style: italic;
   white-space: pre-wrap;
 }
@@ -509,7 +552,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
   height: 1px;
   margin: 12px 0;
   border: 0;
-  background: #28313c;
+  background: var(--hr-line);
 }
 .md-table-wrap {
   margin: 8px 0;
@@ -583,9 +626,9 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
   flex-shrink: 0;
 }
 .send-button:hover:not(:disabled) { background: var(--accent-hover); }
-.send-button:disabled { background: #1c232c; color: var(--text-dim); cursor: default; }
+.send-button:disabled { background: var(--send-disabled); color: var(--text-dim); cursor: default; }
 .send-button.streaming { background: var(--danger); color: #fff; }
-.send-button.streaming:hover { background: #f05c5c; }
+.send-button.streaming:hover { background: var(--danger-hover); }
 .stop-icon { display: none; fill: currentColor; stroke: none; }
 .send-button.streaming .send-icon { display: none; }
 .send-button.streaming .stop-icon { display: block; }
@@ -605,7 +648,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
   padding: 22px 24px 20px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: #10151c;
+  background: var(--modal);
 }
 .modal-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .modal-header svg { width: 20px; height: 20px; }
@@ -657,7 +700,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-lineca
   padding: 8px 16px;
   border: 1px solid var(--border);
   border-radius: 17px;
-  background: #19212c;
+  background: var(--toast);
   color: var(--text);
   font-size: 13px;
   opacity: 0;

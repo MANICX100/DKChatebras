@@ -8,6 +8,7 @@
 #include "secret.h"
 #include "store.h"
 #include "str.h"
+#include "theme.h"
 
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -25,31 +26,10 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Color Palette (cohesive with DKChatebras dark aesthetic) */
-#define COL_BG             DK_RGB(8, 11, 15)
-#define COL_SIDEBAR        DK_RGB(12, 16, 21)
-#define COL_TOPBAR         DK_RGB(10, 14, 19)
-#define COL_CARD           DK_RGB(17, 22, 29)
-#define COL_CARD_HOVER     DK_RGB(23, 30, 39)
-#define COL_USER_CARD      DK_RGB(24, 20, 24)
-#define COL_USER_BORDER    DK_RGB(58, 37, 36)
-#define COL_COMPOSER       DK_RGB(15, 20, 27)
-#define COL_INPUT_BG       DK_RGB(10, 14, 19)
-#define COL_BORDER         DK_RGB(30, 38, 48)
-#define COL_BORDER_SOFT    DK_RGB(22, 28, 36)
-#define COL_TEXT           DK_RGB(241, 244, 247)
-#define COL_TEXT_SUB       DK_RGB(142, 154, 168)
-#define COL_TEXT_DIM       DK_RGB(92, 104, 118)
-#define COL_ACCENT         DK_RGB(255, 91, 56)
-#define COL_ACCENT_HOVER   DK_RGB(255, 113, 82)
 #define COL_ACCENT_SOFT    DK_RGBA(255, 91, 56, 34)
-#define COL_SUCCESS        DK_RGB(100, 215, 149)
-#define COL_DANGER         DK_RGB(224, 79, 79)
 #define COL_DANGER_SOFT    DK_RGBA(224, 79, 79, 42)
 #define COL_SEL_BG         DK_RGBA(255, 91, 56, 82)
 #define COL_SCRIM          DK_RGBA(0, 0, 0, 150)
-#define COL_SCROLL_THUMB   DK_RGB(48, 58, 70)
-#define COL_SCROLL_HOVER   DK_RGB(72, 86, 102)
 
 #define SIDEBAR_WIDTH_DIP      268
 #define TOPBAR_HEIGHT_DIP      54
@@ -326,6 +306,8 @@ typedef struct {
     bool key_action_send; /* true = lookup for send, false = initial status probe */
 
     /* Layout & UI state */
+    DkTheme theme;
+    DkRect theme_buttons[3];
     bool sidebar_open;
     bool sidebar_collapsed;
     int history_scroll_y;
@@ -936,7 +918,7 @@ static void paint_topbar(App *app, int main_x, int main_w) {
         dk_gfx_fill_rrect(g, app->r_del_btn.x, app->r_del_btn.y, app->r_del_btn.w, app->r_del_btn.h,
                           sf(app, 7.0f), COL_DANGER_SOFT);
     dk_gfx_draw_icon(g, DK_ICON_TRASH, app->r_del_btn.x + s(app, 7), app->r_del_btn.y + s(app, 7), s(app, 18),
-                     !can_del ? DK_RGB(56, 64, 74) : (hov_del ? COL_DANGER : COL_TEXT_SUB));
+                     !can_del ? COL_DISABLED : (hov_del ? COL_DANGER : COL_TEXT_SUB));
 
     /* API Key button */
     int key_w = s(app, 78);
@@ -998,7 +980,7 @@ static void paint_sidebar(App *app) {
     dk_gfx_fill_rrect(g, app->r_new_chat.x, app->r_new_chat.y, app->r_new_chat.w, app->r_new_chat.h, sf(app, 9.0f),
                       hov_new ? COL_CARD_HOVER : COL_CARD);
     dk_gfx_stroke_rrect(g, app->r_new_chat.x, app->r_new_chat.y, app->r_new_chat.w, app->r_new_chat.h, sf(app, 9.0f),
-                        hov_new ? DK_RGB(56, 68, 82) : COL_BORDER);
+                        hov_new ? COL_BUTTON_BORDER_HOVER : COL_BORDER);
     dk_gfx_draw_icon(g, DK_ICON_PLUS, app->r_new_chat.x + s(app, 12), app->r_new_chat.y + s(app, 11), s(app, 18), COL_ACCENT);
     dk_gfx_draw_text(g, app->r_new_chat.x + s(app, 36), app->r_new_chat.y + s(app, 25), DK_FONT_BOLD, s(app, 13),
                      COL_TEXT, "New Chat", 8);
@@ -1008,7 +990,7 @@ static void paint_sidebar(App *app) {
     /* History heading */
     dk_gfx_draw_text(g, s(app, 20), s(app, 122), DK_FONT_BOLD, s(app, 10), COL_TEXT_DIM, "CONVERSATIONS", 13);
 
-    int footer_h = s(app, 54);
+    int footer_h = s(app, 106);
     int hist_top = s(app, 130);
     int hist_h = app->win_h - hist_top - footer_h;
     if (hist_h < 0) hist_h = 0;
@@ -1043,7 +1025,7 @@ static void paint_sidebar(App *app) {
 
             if (active || hov) {
                 dk_gfx_fill_rrect(g, ir.x, ir.y, ir.w, ir.h, sf(app, 8.0f),
-                                  active ? DK_RGB(22, 29, 38) : DK_RGB(17, 23, 30));
+                                  active ? COL_HISTORY_ACTIVE : COL_HISTORY_HOVER);
             }
             if (active) {
                 int bw = s(app, 3);
@@ -1083,7 +1065,19 @@ static void paint_sidebar(App *app) {
     dk_gfx_clip_pop(g);
 
     /* Sidebar footer */
-    int fy = app->win_h - footer_h;
+    int fy = app->win_h - s(app, 54);
+    static const char *const labels[] = { "Light", "Dark", "System" };
+    for (int i = 0; i < 3; i++) {
+        DkRect r = { s(app, 14 + 81 * i), fy - s(app, 44), s(app, 77), s(app, 32) };
+        app->theme_buttons[i] = r;
+        bool active = app->theme == (DkTheme)i;
+        bool hover = pt_in_rect(app->mouse_x, app->mouse_y, r);
+        dk_gfx_fill_rrect(g, r.x, r.y, r.w, r.h, sf(app, 7), hover ? COL_CARD_HOVER : COL_CARD);
+        dk_gfx_stroke_rrect(g, r.x, r.y, r.w, r.h, sf(app, 7), active ? COL_ACCENT : COL_BORDER);
+        int width = dk_gfx_text_width(g, DK_FONT_BOLD, s(app, 12), labels[i], strlen(labels[i]));
+        dk_gfx_draw_text(g, r.x + (r.w - width) / 2, r.y + s(app, 21), DK_FONT_BOLD,
+                         s(app, 12), active ? COL_ACCENT : COL_TEXT_SUB, labels[i], strlen(labels[i]));
+    }
     dk_gfx_fill_rect(g, s(app, 14), fy, sb_w - s(app, 28), 1, COL_BORDER_SOFT);
     dk_gfx_fill_circle(g, (float)s(app, 24), (float)(fy + s(app, 27)), sf(app, 4.0f), app->has_api_key ? COL_SUCCESS : COL_ACCENT);
     const char *st_title = app->has_api_key ? "Cerebras Ready" : "API Key Needed";
@@ -1133,7 +1127,7 @@ static void paint_empty_state(App *app) {
         app->r_starter[i] = r;
         bool hov = pt_in_rect(app->mouse_x, app->mouse_y, r);
         dk_gfx_fill_rrect(g, r.x, r.y, r.w, r.h, sf(app, 10.0f), hov ? COL_CARD_HOVER : COL_CARD);
-        dk_gfx_stroke_rrect(g, r.x, r.y, r.w, r.h, sf(app, 10.0f), hov ? DK_RGB(62, 74, 88) : COL_BORDER);
+        dk_gfx_stroke_rrect(g, r.x, r.y, r.w, r.h, sf(app, 10.0f), hov ? COL_SUGGESTION_BORDER_HOVER : COL_BORDER);
 
         const char *p = STARTER_PROMPTS[i];
         const char *end = p + strlen(p);
@@ -1354,11 +1348,11 @@ static void paint_composer(App *app) {
     DkRect sb = app->r_send_btn;
     bool hov = pt_in_rect(app->mouse_x, app->mouse_y, sb);
     if (app->generating) {
-        dk_gfx_fill_rrect(g, sb.x, sb.y, sb.w, sb.h, sf(app, 9.0f), hov ? DK_RGB(240, 92, 92) : COL_DANGER);
+        dk_gfx_fill_rrect(g, sb.x, sb.y, sb.w, sb.h, sf(app, 9.0f), hov ? COL_DANGER_HOVER : COL_DANGER);
         dk_gfx_draw_icon(g, DK_ICON_STOP, sb.x + s(app, 9), sb.y + s(app, 9), s(app, 18), DK_RGB(255, 255, 255));
     } else {
         bool has_text = app->composer.text.len > 0;
-        uint32_t bg = has_text ? (hov ? COL_ACCENT_HOVER : COL_ACCENT) : DK_RGB(28, 35, 44);
+        uint32_t bg = has_text ? (hov ? COL_ACCENT_HOVER : COL_ACCENT) : COL_SEND_DISABLED;
         dk_gfx_fill_rrect(g, sb.x, sb.y, sb.w, sb.h, sf(app, 9.0f), bg);
         dk_gfx_draw_icon(g, DK_ICON_SEND, sb.x + s(app, 9), sb.y + s(app, 9), s(app, 18),
                          has_text ? DK_RGB(255, 255, 255) : COL_TEXT_DIM);
@@ -1375,7 +1369,7 @@ static void paint_model_menu(App *app) {
     int y = app->r_model_btn.y + app->r_model_btn.h + s(app, 6);
     app->r_model_menu = (DkRect){ x, y, w, h };
 
-    dk_gfx_fill_rrect(g, x, y, w, h, sf(app, 10.0f), DK_RGB(18, 24, 32));
+    dk_gfx_fill_rrect(g, x, y, w, h, sf(app, 10.0f), COL_MENU);
     dk_gfx_stroke_rrect(g, x, y, w, h, sf(app, 10.0f), COL_BORDER);
 
     for (size_t i = 0; i < MODEL_COUNT; i++) {
@@ -1384,7 +1378,7 @@ static void paint_model_menu(App *app) {
         bool hov = pt_in_rect(app->mouse_x, app->mouse_y, ir);
         bool sel = ((int)i == app->model_idx);
         if (hov || sel)
-            dk_gfx_fill_rrect(g, ir.x, ir.y, ir.w, ir.h, sf(app, 6.0f), hov ? COL_CARD_HOVER : DK_RGB(24, 31, 41));
+            dk_gfx_fill_rrect(g, ir.x, ir.y, ir.w, ir.h, sf(app, 6.0f), hov ? COL_CARD_HOVER : COL_SELECTED);
         dk_gfx_draw_text(g, ir.x + s(app, 10), ir.y + s(app, 21), DK_FONT_MONO, s(app, 12),
                          sel ? COL_TEXT : COL_TEXT_SUB, MODELS[i], strlen(MODELS[i]));
         if (sel)
@@ -1405,7 +1399,7 @@ static void paint_key_modal(App *app) {
     int my = (app->win_h - mh) / 2;
     app->r_modal_box = (DkRect){ mx, my, mw, mh };
 
-    dk_gfx_fill_rrect(g, mx, my, mw, mh, sf(app, 14.0f), DK_RGB(16, 21, 28));
+    dk_gfx_fill_rrect(g, mx, my, mw, mh, sf(app, 14.0f), COL_MODAL);
     dk_gfx_stroke_rrect(g, mx, my, mw, mh, sf(app, 14.0f), COL_BORDER);
 
     dk_gfx_draw_icon(g, DK_ICON_KEY, mx + s(app, 24), my + s(app, 24), s(app, 20), COL_ACCENT);
@@ -1514,7 +1508,7 @@ static void paint_toast(App *app) {
     int tx = app->r_chat_viewport.x + (app->r_chat_viewport.w - tw) / 2;
     int ty = s(app, TOPBAR_HEIGHT_DIP + 12);
     int th = s(app, 34);
-    dk_gfx_fill_rrect(g, tx, ty, tw, th, sf(app, 17.0f), DK_RGB(25, 33, 44));
+    dk_gfx_fill_rrect(g, tx, ty, tw, th, sf(app, 17.0f), COL_TOAST);
     dk_gfx_stroke_rrect(g, tx, ty, tw, th, sf(app, 17.0f), COL_BORDER);
     dk_gfx_draw_text(g, tx + s(app, 16), ty + s(app, 22), DK_FONT_REGULAR, font13, COL_TEXT,
                      app->toast_msg, strlen(app->toast_msg));
@@ -1596,6 +1590,9 @@ static void handle_mouse_motion(App *app, int x, int y) {
                pt_in_rect(x, y, app->r_model_btn) || pt_in_rect(x, y, app->r_key_btn) ||
                pt_in_rect(x, y, app->r_del_btn) ||
                (app->sidebar_open && (pt_in_rect(x, y, app->r_new_chat) ||
+                                      pt_in_rect(x, y, app->theme_buttons[0]) ||
+                                      pt_in_rect(x, y, app->theme_buttons[1]) ||
+                                      pt_in_rect(x, y, app->theme_buttons[2]) ||
                                       (pt_in_rect(x, y, app->r_hist_viewport) && app->history.count > 0)))) {
         desired = app->cur_hand;
     } else if (pt_in_rect(x, y, app->r_chat_viewport)) {
@@ -1689,6 +1686,14 @@ static void handle_mouse_press(App *app, XButtonEvent *ev) {
             return;
         }
         if (x < sb_w) {
+            for (int i = 0; i < 3; i++) {
+                if (pt_in_rect(x, y, app->theme_buttons[i])) {
+                    app->theme = (DkTheme)i;
+                    if (!dk_save_theme(app->theme)) show_toast(app, "Could not save theme");
+                    app->dirty = true;
+                    return;
+                }
+            }
             if (pt_in_rect(x, y, app->r_new_chat)) {
                 action_new_chat(app);
                 return;
@@ -2157,6 +2162,9 @@ int dk_app_run(int argc, char **argv) {
         start_async_key_lookup(&app, false);
     }
 
+    app.theme = dk_load_theme();
+    dk_theme_start();
+    dk_theme_dispatch(app.theme);
     XMapWindow(app.dpy, app.win);
     render_frame(&app);
     set_window_brand_icon(app.dpy, app.win, app.atom_net_wm_icon);
@@ -2226,6 +2234,7 @@ int dk_app_run(int argc, char **argv) {
         if (!app.running) break;
 
         uint64_t t = now_ms();
+        if (dk_theme_dispatch(app.theme)) app.dirty = true;
         /* Caret blink & toast expiry */
         bool need_blink = (app.window_focused && (app.composer_focused || app.key_modal_open)) || app.generating;
         if (need_blink && t - app.last_blink_toggle >= 530) {
@@ -2247,12 +2256,11 @@ int dk_app_run(int argc, char **argv) {
         if (XPending(app.dpy) > 0)
             continue;
 
-        struct pollfd pfds[3] = {
+        struct pollfd pfds[4] = {
             { .fd = xfd, .events = POLLIN },
             { .fd = nfd, .events = POLLIN },
             { .fd = kfd, .events = POLLIN },
         };
-        int nfds = (kfd >= 0) ? 3 : 2;
         int timeout_ms = need_blink ? 530 : -1;
         if (app.dirty && app.generating) timeout_ms = 16;
         else if (app.toast_msg[0]) {
@@ -2260,16 +2268,18 @@ int dk_app_run(int argc, char **argv) {
             if (timeout_ms < 0 || (int)rem < timeout_ms) timeout_ms = (int)rem;
         }
 
-        int pr = poll(pfds, (nfds_t)nfds, timeout_ms);
+        dk_theme_poll(&pfds[3], &timeout_ms, t);
+        int pr = poll(pfds, 4, timeout_ms);
         if (pr > 0) {
             if (pfds[1].revents & POLLIN)
                 poll_network_stream(&app);
-            if (nfds == 3 && (pfds[2].revents & POLLIN))
+            if (pfds[2].revents & POLLIN)
                 handle_key_lookup_done(&app);
         }
     }
 
     /* Clean shutdown */
+    dk_theme_stop();
     dk_net_stop(app.net);
     dk_net_free(app.net);
     if (app.key_thread_running) {

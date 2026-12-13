@@ -3,13 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fafbfc" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#080b0f">
   <meta name="description" content="DKChatebras — a fast, native-speed local Cerebras chat client powered by Zig WebAssembly.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.cerebras.ai; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval';">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='7' fill='%230c1015' stroke='%231e2630' stroke-width='1.5'/%3E%3Cg stroke='%23ff5b38' stroke-width='3.6' stroke-linecap='round'%3E%3Cpath d='M10.8 11.8 8.8 20.2M18.2 7.8 13.8 24.2M23.4 10.4 20.8 21.6'/%3E%3C/g%3E%3C/svg%3E">
   <title>DKChatebras</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="light.css" media="(prefers-color-scheme: light)" id="light-theme">
   <script src="config.js" defer></script>
   <script src="app.js" defer></script>
 </head>
@@ -33,6 +35,12 @@
 
       <div class="history-heading">CONVERSATIONS</div>
       <nav class="history-list" id="history-list" aria-label="Conversations"></nav>
+
+      <div class="theme-picker" role="radiogroup" aria-label="Theme">
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        <label><input type="radio" name="theme" value="system" checked><span>System</span></label>
+      </div>
 
       <button class="sidebar-footer" id="sidebar-footer" type="button" aria-label="Manage Cerebras API key">
         <span class="status-dot" id="footer-dot" aria-hidden="true"></span>

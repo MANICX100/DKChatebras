@@ -2,7 +2,9 @@
 
 DKChatebras for Linux is a fast, minimal, dependency-light native desktop client written in C17. It talks directly to X11 (with MIT-SHM), FreeType2, Fontconfig, and lazy-loaded system OpenSSL (`libssl.so.4` / `libssl.so.3` / `libssl.so.1.1`) — with **no Electron, WebView, GTK, Qt, GLib, libsoup, json-glib, or libsecret**.
 
-The stripped release executable is **~188 KiB** and links directly to only **6 system libraries** (`libX11`, `libXext`, `libfreetype`, `libfontconfig`, `libm`, `libc`).
+The stripped release executable is **~204 KiB** and links directly to **6 system libraries** (`libX11`, `libXext`, `libfreetype`, `libfontconfig`, `libm`, `libc`).
+
+Choose **Light**, **Dark**, or **System** at the bottom of the sidebar. The choice is saved in `$XDG_CONFIG_HOME/dkchatebras/theme` (normally `~/.config/dkchatebras/theme`). System uses the [XDG Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html) and falls back to dark when unavailable. Install the optional libsystemd headers (241 or later) before building to enable live desktop detection. The library is loaded dynamically at runtime. The C client uses [sd-bus poll integration](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_get_fd.html) to receive changes without a polling timer or extra thread.
 
 > **Note on privilege elevation:** Commands below use [`doas`](https://wiki.archlinux.org/title/Doas) by default. See the [ArchWiki `doas` guide](https://wiki.archlinux.org/title/Doas) or [OpenDoas on GitHub](https://github.com/Duncaen/OpenDoas) for how to install and configure `doas` on Linux. Equivalent `sudo` alternatives are included alongside each command.
 
@@ -20,13 +22,13 @@ The stripped release executable is **~188 KiB** and links directly to only **6 s
 Install the prebuilt binary directly into `/usr/local/bin/dkchatebras` using `doas`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v6/DKChatebras-v6-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 Alternative using `sudo`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v6/DKChatebras-v6-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 ## Keyboard shortcuts
@@ -60,23 +62,23 @@ Only a C17 compiler, `make`, `pkg-config`, and development headers for X11/Xext/
 
 **Fedora:**
 ```sh
-doas dnf install gcc make pkgconf-pkg-config libX11-devel libXext-devel freetype-devel fontconfig-devel
+doas dnf install gcc make pkgconf-pkg-config libX11-devel libXext-devel freetype-devel fontconfig-devel systemd-devel
 # Alternative with sudo:
-# sudo dnf install gcc make pkgconf-pkg-config libX11-devel libXext-devel freetype-devel fontconfig-devel
+# sudo dnf install gcc make pkgconf-pkg-config libX11-devel libXext-devel freetype-devel fontconfig-devel systemd-devel
 ```
 
 **Debian / Ubuntu:**
 ```sh
-doas apt install gcc make pkg-config libx11-dev libxext-dev libfreetype-dev libfontconfig-dev
+doas apt install gcc make pkg-config libx11-dev libxext-dev libfreetype-dev libfontconfig-dev libsystemd-dev
 # Alternative with sudo:
-# sudo apt install gcc make pkg-config libx11-dev libxext-dev libfreetype-dev libfontconfig-dev
+# sudo apt install gcc make pkg-config libx11-dev libxext-dev libfreetype-dev libfontconfig-dev libsystemd-dev
 ```
 
 **Arch Linux:**
 ```sh
-doas pacman -S gcc make pkgconf libx11 libxext freetype2 fontconfig
+doas pacman -S gcc make pkgconf libx11 libxext freetype2 fontconfig systemd-libs
 # Alternative with sudo:
-# sudo pacman -S gcc make pkgconf libx11 libxext freetype2 fontconfig
+# sudo pacman -S gcc make pkgconf libx11 libxext freetype2 fontconfig systemd-libs
 ```
 
 ## Build, test, and install
@@ -107,7 +109,7 @@ make install PREFIX="$HOME/.local"     # installs under ~/.local (no root requir
 Build release distribution artifacts (`build/dist/DKChatebras-<ver>-linux-<arch>` and `.tar.gz`):
 
 ```sh
-./packaging/build-release.sh v6
+./packaging/build-release.sh v9
 ```
 
 ## Validation

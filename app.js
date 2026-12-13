@@ -11,6 +11,30 @@
   const MODELS = ["gpt-oss-120b", "gemma-4-31b"];
   const COLLAPSE_BREAKPT = 740;
 
+  const themeKey = "dkchatebras.theme";
+  const lightTheme = document.getElementById("light-theme");
+  const systemMedia = lightTheme.media;
+  const picker = document.querySelector(".theme-picker");
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  try {
+    const saved = localStorage.getItem(themeKey);
+    for (const radio of picker.querySelectorAll("input")) {
+      if (radio.value === saved) radio.checked = true;
+    }
+  } catch { /* Storage may be disabled. */ }
+
+  function applyTheme() {
+    const choice = picker.querySelector(":checked").value;
+    const media = choice === "system" ? systemMedia : choice === "light" ? "all" : "not all";
+    lightTheme.media = media;
+    themeColor.media = media;
+  }
+  picker.addEventListener("change", event => {
+    applyTheme();
+    try { localStorage.setItem(themeKey, event.target.value); } catch { /* Session only. */ }
+  });
+  applyTheme();
+
   // Span bitflags matching Zig markdown.zig
   const SPAN_STRONG     = 1 << 6;
   const SPAN_EMPHASIS   = 1 << 7;

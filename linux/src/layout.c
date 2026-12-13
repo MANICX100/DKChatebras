@@ -1,5 +1,6 @@
 #include "layout.h"
 #include "str.h"
+#include "theme.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -8,24 +9,7 @@
 #define CODE_FONT_PX 13
 #define TABLE_FONT_PX 13
 
-#define COL_TEXT_BODY      DK_RGB(220, 226, 233)
-#define COL_TEXT_HEADING   DK_RGB(244, 247, 250)
-#define COL_TEXT_QUOTE     DK_RGB(152, 164, 179)
-#define COL_TEXT_LINK      DK_RGB(255, 138, 112)
-#define COL_TEXT_CODE      DK_RGB(242, 192, 181)
-#define COL_TEXT_CODE_BLK  DK_RGB(216, 224, 232)
-#define COL_TEXT_LANG      DK_RGB(122, 136, 152)
-#define COL_CODE_PILL_BG   DK_RGB(22, 29, 38)
-#define COL_CODE_PILL_BD   DK_RGB(38, 48, 60)
-#define COL_CODE_BLK_BG    DK_RGB(9, 13, 17)
-#define COL_CODE_BLK_BD    DK_RGB(30, 38, 48)
-#define COL_QUOTE_BAR      DK_RGB(255, 91, 56)
-#define COL_HR_LINE        DK_RGB(40, 49, 60)
-#define COL_TBL_BG         DK_RGB(12, 16, 22)
-#define COL_TBL_HDR_BG     DK_RGB(22, 28, 37)
-#define COL_TBL_LINE       DK_RGB(36, 45, 56)
 #define COL_SEL_BG         DK_RGBA(255, 91, 56, 78)
-#define COL_ACCENT         DK_RGB(255, 91, 56)
 
 void dk_layout_init(DkMsgLayout *lay) {
     memset(lay, 0, sizeof(*lay));
@@ -445,7 +429,7 @@ void dk_layout_paint(DkGfx *g, const DkMsgLayout *lay,
             if (doc && b->lang_len > 0) {
                 dk_gfx_draw_text(g, bx + sc(14, dpi), by + sc(18, dpi), DK_FONT_MONO_BOLD, sc(11, dpi),
                                  COL_TEXT_LANG, doc->urls + b->lang_off, b->lang_len);
-                dk_gfx_fill_rect(g, bx + 1, by + sc(23, dpi), b->w - 2, 1, DK_RGB(22, 28, 36));
+                dk_gfx_fill_rect(g, bx + 1, by + sc(23, dpi), b->w - 2, 1, COL_BORDER_SOFT);
             }
             break;
         }

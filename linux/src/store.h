@@ -1,9 +1,13 @@
 #ifndef DK_STORE_H
 #define DK_STORE_H
 
+#include "theme.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+DkTheme dk_load_theme(void);
+bool dk_save_theme(DkTheme mode);
 
 typedef struct {
     char *id;
