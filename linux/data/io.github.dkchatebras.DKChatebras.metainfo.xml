@@ -23,6 +23,9 @@
   </developer>
   <url type="homepage">https://github.com/MANICX100/DKChatebras</url>
   <releases>
+    <release version="2.3.0" date="2026-12-15">
+      <description><p>Dark mode uses true black backgrounds and stronger borders for OLED displays.</p></description>
+    </release>
     <release version="2.2.0" date="2026-12-13">
       <description><p>Choose Light, Dark, or System in the sidebar. System follows desktop color changes automatically.</p></description>
     </release>

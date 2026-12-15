@@ -75,7 +75,7 @@ Cerebras uses **prepaid pay-as-you-go credits** (similar to topping up a gift ca
 
 ## Theme
 
-Open the sidebar and choose **Light**, **Dark**, or **System** above the API key status. Dark keeps the original colors. System is the default and follows changes while the app is running. Each client remembers its own choice.
+Open the sidebar and choose **Light**, **Dark**, or **System** above the API key status. Dark uses true black (`#000000`) for the sidebar, chat, composer, menus, dialogs, code blocks, and table bodies. Borders separate messages and controls, while selections retain their highlights. System is the default and follows changes while the app is running. Each client remembers its own choice.
 
 The web app follows the browser's color preference. Windows follows the app color setting. Linux uses the XDG Settings portal through an optional `libsystemd` library. If the desktop setting is unavailable, the native apps fall back to dark. Android follows the device night mode.
 
@@ -109,7 +109,7 @@ To rebuild `dkmd.wasm` from `web/native/src/*.zig` (requires Zig 0.16+):
 
 ## Android
 
-[Download the installable Android v9 APK](https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-android-debug.apk) (debug signed). The optimized release APK is unsigned and requires signing before installation.
+[Download the installable Android v10 APK](https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-android-debug.apk) (debug signed). The optimized release APK is unsigned and requires signing before installation.
 
 `android/` contains a fast, minimal native Android Views + **native Zig JNI** (`libdkmd.so`) application targeting Android 17 / API 37 with no WebView, Compose, AndroidX, Kotlin stdlib, or third-party runtime dependencies.
 
@@ -183,13 +183,13 @@ Privileged commands below use [`doas`](https://wiki.archlinux.org/title/Doas) ([
 Install directly into `/usr/local/bin/dkchatebras` with `doas`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 Or with `sudo`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 ### Build from source
@@ -206,7 +206,7 @@ make bench
 Build standalone release binary and portable `.tar.gz` bundle:
 
 ```sh
-./packaging/build-release.sh v9
+./packaging/build-release.sh v10
 ```
 
 See [`linux/README.md`](linux/README.md) for build dependencies, keyboard shortcuts, installation, and benchmarks against the previous GTK4 edition.

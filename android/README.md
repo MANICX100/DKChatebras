@@ -12,7 +12,7 @@ Android's [uiMode notifications](https://developer.android.com/develop/ui/views/
 
 ## Features
 
-- **Shared desktop themes**: Original dark palette (`#080B0F` background, `#0C1015` sidebar, `#0A0E13` topbar, `#11161D` assistant cards, `#181418` user cards with `#3A2524` border, `#FF5B38` coral accent, `#64D795` ready indicator, `#E04F4F` stop/danger), 12 custom native Canvas vector icons, and matching launcher/splash brand icon
+- **Shared desktop themes**: OLED dark mode with true black (`#000000`) surfaces, warm user-message borders, a coral accent, 12 custom native Canvas vector icons, and matching launcher/splash brand icon
 - **Responsive sidebar & navigation**: Automatically docks a collapsible `268dp` sidebar on tablets/landscape (`>= 740dp`) and switches to a smooth overlay drawer with dark scrim on phones (`< 740dp`), complete with `"New Chat"` button, active coral left accent bar, timestamps (`MMM d · HH:mm`), per-row delete, and status footer
 - **Top bar & custom overlays**: `[Sidebar] [Title] [Model pill v] [● API Key] [Delete]` top bar, custom model dropdown with coral checkmark, custom API key modal with eye peek toggle and Remove/Cancel/Save Key buttons, and floating toast pills
 - **Empty state & starter prompts**: Centered emblem + coral brand mark + 3 responsive starter prompt cards (3-column on wide screens, stacked on phones)
@@ -38,7 +38,7 @@ Android's [uiMode notifications](https://developer.android.com/develop/ui/views/
 
 ## Build and install
 
-[Download the debug-signed APK](https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-android-debug.apk) for direct installation. The [optimized APK](https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-android-release-unsigned.apk) requires signing. Use the [Android v9 source archive](https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-android-source.tar.gz) to build these APKs. The original v9 tag predates the Android update.
+[Download the debug-signed APK](https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-android-debug.apk) for direct installation. The [optimized APK](https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-android-release-unsigned.apk) requires signing. Use the [Android v10 source archive](https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-android-source.tar.gz) to build these APKs.
 
 To rebuild the native Zig JNI libraries (runs host Zig leak-checked unit tests first):
 

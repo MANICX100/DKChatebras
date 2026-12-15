@@ -1,6 +1,6 @@
 .{
     .name = .dkchatebras,
-    .version = "9.0.0",
+    .version = "10.0.0",
     .fingerprint = 0x5b7da4d390b3c26e,
     .minimum_zig_version = "0.15.2",
     .paths = .{

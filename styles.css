@@ -1,16 +1,16 @@
 :root {
   color-scheme: dark;
-  --bg: #080b0f;
-  --sidebar-bg: #0c1015;
-  --topbar-bg: #0a0e13;
-  --card: #11161d;
+  --bg: #000000;
+  --sidebar-bg: #000000;
+  --topbar-bg: #000000;
+  --card: #000000;
   --card-hover: #171e27;
-  --user-card: #181418;
-  --user-border: #3a2524;
-  --composer: #0f141b;
-  --input-bg: #0a0e13;
-  --border: #1e2630;
-  --border-soft: #161c24;
+  --user-card: #000000;
+  --user-border: #663328;
+  --composer: #000000;
+  --input-bg: #000000;
+  --border: #303a46;
+  --border-soft: #242d38;
   --text: #f1f4f7;
   --text-body: #dce2e9;
   --text-heading: #f4f7fa;
@@ -25,9 +25,9 @@
   --scrim: rgba(0, 0, 0, 0.59);
   --code-pill-bg: #161d26;
   --code-pill-bd: #26303c;
-  --code-blk-bg: #090d11;
-  --code-blk-bd: #1e2630;
-  --tbl-bg: #0c1016;
+  --code-blk-bg: #000000;
+  --code-blk-bd: #303a46;
+  --tbl-bg: #000000;
   --tbl-hdr: #161c25;
   --tbl-line: #242d38;
   --button-border-hover: #384452;
@@ -35,7 +35,7 @@
   --history-hover: #11171e;
   --history-active: #161d26;
   --disabled: #38404a;
-  --menu: #121820;
+  --menu: #000000;
   --selected: #181f29;
   --suggestion-border-hover: #3e4a58;
   --text-link: #ff8a70;
@@ -46,7 +46,7 @@
   --hr-line: #28313c;
   --send-disabled: #1c232c;
   --danger-hover: #f05c5c;
-  --modal: #10151c;
+  --modal: #000000;
   --toast: #19212c;
   --sidebar-w: 268px;
   --topbar-h: 54px;

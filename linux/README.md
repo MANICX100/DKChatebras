@@ -22,13 +22,13 @@ Choose **Light**, **Dark**, or **System** at the bottom of the sidebar. The choi
 Install the prebuilt binary directly into `/usr/local/bin/dkchatebras` using `doas`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-linux-x86_64 -o /tmp/dkchatebras && doas install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 Alternative using `sudo`:
 
 ```sh
-curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
+curl -fsSL https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-linux-x86_64 -o /tmp/dkchatebras && sudo install -Dm755 /tmp/dkchatebras /usr/local/bin/dkchatebras && rm -f /tmp/dkchatebras
 ```
 
 ## Keyboard shortcuts
@@ -109,7 +109,7 @@ make install PREFIX="$HOME/.local"     # installs under ~/.local (no root requir
 Build release distribution artifacts (`build/dist/DKChatebras-<ver>-linux-<arch>` and `.tar.gz`):
 
 ```sh
-./packaging/build-release.sh v9
+./packaging/build-release.sh v10
 ```
 
 ## Validation

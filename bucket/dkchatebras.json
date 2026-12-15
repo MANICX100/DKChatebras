@@ -1,12 +1,12 @@
 {
-    "version": "9",
+    "version": "10",
     "description": "Fast, dependency-free native Zig Win32 desktop client for Cerebras chat models",
     "homepage": "https://github.com/MANICX100/DKChatebras",
     "license": "GPL-3.0-or-later",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/MANICX100/DKChatebras/releases/download/v9/DKChatebras-v9-windows-x64.exe#/DKChatebras.exe",
-            "hash": "d38c818ad23c8da75de56141ec95efc38e7b2190063d516f5672ef199d606c93"
+            "url": "https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-windows-x64.exe#/DKChatebras.exe",
+            "hash": "51b8ff650bc96abf3d2523bda82397b821264deebff1393b799d0e1dbc55e52c"
         }
     },
     "bin": "DKChatebras.exe",

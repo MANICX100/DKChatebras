@@ -45,12 +45,12 @@ final class MarkdownRenderer {
     static final ColorStateList COL_TEXT_LANG       = pair(0xff7a8898, 0xff54657a);
     static final ColorStateList COL_CODE_PILL_BG    = pair(0xff161d26, 0xffeef2f7);
     static final ColorStateList COL_CODE_PILL_BD    = pair(0xff26303c, 0xffcfd9e5);
-    static final ColorStateList COL_CODE_BLK_BG     = pair(0xff090d11, 0xfff3f6fa);
-    static final ColorStateList COL_CODE_BLK_BD     = pair(0xff1e2630, 0xffcbd4df);
-    static final ColorStateList COL_CODE_HDR_LINE   = pair(0xff161c24, 0xffdfe5ec);
+    static final ColorStateList COL_CODE_BLK_BG     = pair(0xff000000, 0xfff3f6fa);
+    static final ColorStateList COL_CODE_BLK_BD     = pair(0xff303a46, 0xffcbd4df);
+    static final ColorStateList COL_CODE_HDR_LINE   = pair(0xff242d38, 0xffdfe5ec);
     static final ColorStateList COL_QUOTE_BAR       = pair(0xffff5b38, 0xffc63716);
     static final ColorStateList COL_HR_LINE         = pair(0xff28313c, 0xffc7d1dd);
-    static final ColorStateList COL_TBL_BG          = pair(0xff0c1016, 0xffffffff);
+    static final ColorStateList COL_TBL_BG          = pair(0xff000000, 0xffffffff);
     static final ColorStateList COL_TBL_HDR_BG      = pair(0xff161c25, 0xffeaf0f6);
     static final ColorStateList COL_TBL_LINE        = pair(0xff242d38, 0xffcdd7e3);
 
