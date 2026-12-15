@@ -1,0 +1,5 @@
+DKChatebras streams replies from Cerebras as you chat. Switch models, revisit saved conversations and copy replies. The app displays Markdown, code blocks, tables and mathematical symbols. Choose a light or dark theme or follow your device settings.
+
+You need a Cerebras Cloud account and your own API key. Cerebras processes your messages and may charge for usage. The app keeps chat history on your device and encrypts your API key using Android Keystore.
+
+Dan Kendall wrote DKChatebras for Android and distributes it under the MIT License.

@@ -15,6 +15,7 @@
 [![Scoop](https://img.shields.io/badge/Scoop-dkchatebras-0078D6?style=flat-square&logo=windows&logoColor=white)](bucket/dkchatebras.json)
 [![Android](https://img.shields.io/badge/Android-Java%20%2B%20Zig%20JNI%20%7C%20API%2023--37-3DDC84?style=flat-square&logo=android&logoColor=black)](android/README.md)
 [![Web](https://img.shields.io/badge/Web-Zig%20Wasm%20%2B%20Vanilla%20JS-F7DF1E?style=flat-square&logo=webassembly&logoColor=black)](https://manicx100.github.io/DKChatebras/)
+[![Android License](https://img.shields.io/badge/Android%20license-MIT-blue?style=flat-square)](android/LICENSE)
 [![Linux License](https://img.shields.io/badge/Linux%20license-GPL--3.0--or--later-blue?style=flat-square&logo=gnu&logoColor=white)](linux/COPYING)
 
 [![Linux Binary](https://img.shields.io/badge/Linux%20binary-204%20KiB-2ea44f?style=flat-square)](linux/README.md#benchmarks-vs-previous-builds-v3-gtk4--v4-c17)
@@ -109,7 +110,9 @@ To rebuild `dkmd.wasm` from `web/native/src/*.zig` (requires Zig 0.16+):
 
 ## Android
 
-[Download the installable Android v10 APK](https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-android-debug.apk) (debug signed). The optimized release APK is unsigned and requires signing before installation.
+**Author** Dan Kendall · [MIT License](android/LICENSE)
+
+[Download the installable Android v11 APK](https://github.com/MANICX100/DKChatebras/releases/download/v11/DKChatebras-v11-android-debug.apk) (debug signed). The optimized release APK is unsigned and requires signing before installation.
 
 `android/` contains a fast, minimal native Android Views + **native Zig JNI** (`libdkmd.so`) application targeting Android 17 / API 37 with no WebView, Compose, AndroidX, Kotlin stdlib, or third-party runtime dependencies.
 

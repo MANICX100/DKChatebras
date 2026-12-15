@@ -1,0 +1,1 @@
+Added the MIT License and author credit for Dan Kendall to the Android package.

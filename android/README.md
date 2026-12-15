@@ -1,5 +1,9 @@
 # DKChatebras for Android
 
+**Author** Dan Kendall · [MIT License](LICENSE)
+
+The MIT License covers the Android app and its Zig native library. The Gradle wrapper retains its own licence.
+
 DKChatebras for Android is a fast, minimal native Android client combining zero-dependency Android Views (`Java 17`) with a **native Zig JNI Markdown/LaTeX/GFM-Table engine** (`libdkmd.so`) — with **no WebView, Compose, AndroidX, Kotlin stdlib, or third-party runtime libraries**.
 
 > **API key required:** You need your own Cerebras Cloud API key to use DKChatebras. See [Before You Start: Get a Cerebras API Key](../README.md#before-you-start-get-a-cerebras-api-key-required) for step-by-step account, billing, and key setup instructions.
@@ -38,7 +42,7 @@ Android's [uiMode notifications](https://developer.android.com/develop/ui/views/
 
 ## Build and install
 
-[Download the debug-signed APK](https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-android-debug.apk) for direct installation. The [optimized APK](https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-android-release-unsigned.apk) requires signing. Use the [Android v10 source archive](https://github.com/MANICX100/DKChatebras/releases/download/v10/DKChatebras-v10-android-source.tar.gz) to build these APKs.
+[Download the debug-signed APK](https://github.com/MANICX100/DKChatebras/releases/download/v11/DKChatebras-v11-android-debug.apk) for direct installation. The [optimized APK](https://github.com/MANICX100/DKChatebras/releases/download/v11/DKChatebras-v11-android-release-unsigned.apk) requires signing. Use the [Android v11 source archive](https://github.com/MANICX100/DKChatebras/releases/download/v11/DKChatebras-v11-android-source.tar.gz) to build these APKs.
 
 To rebuild the native Zig JNI libraries (runs host Zig leak-checked unit tests first):
 
